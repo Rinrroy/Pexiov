@@ -1,5 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
+import com.haooz.nexioui.text.NexioText
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +40,6 @@ import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Refresh
 import com.haooz.nexioui.iconbutton.IconButton
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -57,10 +58,11 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.ui.components.AuthorIdentity
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.followLoadMore
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
@@ -157,7 +159,13 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                     modifier = Modifier.fillMaxSize()
                         .scrollEdge(list.scroll, behavior)
                         .collapsibleTopInset(behavior)
-                        .nestedScroll(behavior.nestedScrollConnection),
+                        .nestedScroll(behavior.nestedScrollConnection)
+                        .followLoadMore(
+                            enabled = authors.isNotEmpty() && page.nextOffset != null,
+                            loading = list.loading,
+                            onLoadMore = { page.nextOffset?.let { request(it) } },
+                            resetKey = selected,
+                        ),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -191,12 +199,11 @@ internal fun FollowingScreen(onBack: () -> Unit, onOpenUser: (Long) -> Unit, onO
                         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                             when {
                                 failure != null -> if (failure > 0) RetryNote { request(failure) }
-                                next != null -> {
-                                    // 由尾项进入视口触发。请求由页面持有，滚离尾项时不会丢掉这一页。
-                                    LaunchedEffect(list, next) { request(next) }
-                                    LoadingMoreNote()
-                                }
-                                else -> Hint(t(R.string.local_ui_0031))
+                                next == null -> NexioText(
+                                    text = t(R.string.local_ui_0031),
+                                    fontSize = 14.sp,
+                                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

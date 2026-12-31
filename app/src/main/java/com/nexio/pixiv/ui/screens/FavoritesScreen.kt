@@ -63,7 +63,6 @@ import com.haooz.nexioui.material.NexioGlassStyle
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
@@ -97,7 +96,6 @@ import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.NovelCard
@@ -105,8 +103,10 @@ import com.nexio.pixiv.ui.components.PagePullToRefresh
 import com.nexio.pixiv.ui.components.PexiovEditBottomBar
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -292,6 +292,9 @@ private fun FavoritesContent(
         LaunchedEffect(kind, owner, visibility, novelPages) {
             if (kind == WorkKind.NOVEL) loadNovels()
         }
+        LaunchedEffect(pages, kind, owner, visibility) {
+            if (kind != WorkKind.NOVEL && owner > 0 && visibility != null && pages.page == null) load()
+        }
         // 标签选择：常规标签在右上角 MorphDropdownMenu 里直接选，「更多标签…」才回退到完整标签选择弹层。
         if (owner > 0 && header.pickerOpen && visibility != null) {
             BookmarkTagPicker(
@@ -436,7 +439,18 @@ private fun FavoritesContent(
                         .fillMaxSize()
                         .scrollEdge(grid, scrollBehavior)
                         .collapsibleTopInset(scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .followLoadMore(
+                            enabled = when {
+                                visibility == null || owner <= 0 -> false
+                                kind == WorkKind.NOVEL ->
+                                    novelPages.page?.items.orEmpty().isNotEmpty() && novelPages.page?.next != null
+                                else -> visible.isNotEmpty() && pages.page?.next != null
+                            },
+                            loading = if (kind == WorkKind.NOVEL) novelPages.loading else pages.loading,
+                            onLoadMore = { if (kind == WorkKind.NOVEL) loadNovels() else load() },
+                            resetKey = listOf(selected, kind, tag, version),
+                        ),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = SubPageBottomPadding),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -526,9 +540,12 @@ private fun FavoritesContent(
                                         } else {
                                             RetryNote(onRetry = ::loadNovels)
                                         }
-                                        novelPages.page == null || novelPages.page?.next != null -> {
-                                            LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
-                                            if (novels.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                        novelPages.page == null ||
+                                            (novels.isEmpty() && novelPages.page?.next != null) -> {
+                                            if (novelPages.page?.next != null) {
+                                                LaunchedEffect(novelPages, novelPages.page?.next) { loadNovels() }
+                                            }
+                                            LoadingNote()
                                         }
                                         novels.isEmpty() -> EmptyState(
                                             t(R.string.local_ui_0118),
@@ -580,11 +597,12 @@ private fun FavoritesContent(
                                     } else {
                                         RetryNote(onRetry = ::load)
                                     }
-                                    pages.loading -> if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
-                                    pages.page?.next != null && manualMore -> FlatTextButton(text = t(R.string.load_more), onClick = ::load)
-                                    visibility != null && (pages.page == null || pages.page?.next != null) -> {
-                                        LaunchedEffect(pages, pages.page?.next) { load() }
-                                        if (visible.isEmpty()) LoadingNote() else LoadingMoreNote()
+                                    visible.isEmpty() && visibility != null &&
+                                        (pages.page == null || (pages.page?.next != null && !manualMore)) -> {
+                                        if (pages.page?.next != null) {
+                                            LaunchedEffect(pages, pages.page?.next) { load() }
+                                        }
+                                        LoadingNote()
                                     }
                                     visible.isEmpty() -> when {
                                         raw.any { WorkKind.accepts(kind, it) } -> EmptyState(t(R.string.local_ui_0133))
@@ -831,6 +849,7 @@ internal fun BookmarkTagPicker(
     fun more() {
         scope.launch { pages.more(owner) { BookmarkApi.tags(query, it) } }
     }
+    LaunchedEffect(pages) { more() }
     var showing by remember(query) { mutableStateOf(true) }
     // 一关闭就通知（退场动画进行中），外层据此立刻恢复底栏
     LaunchedEffect(showing) { onShowingChange(showing) }
@@ -855,7 +874,18 @@ internal fun BookmarkTagPicker(
             val tagItems = remember(pages.page) {
                 pages.page?.items.orEmpty().filter { it.name != UNTAGGED }
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).weight(1f, fill = false)) {
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .weight(1f, fill = false)
+                    .followLoadMore(
+                        enabled = pages.page?.next != null,
+                        loading = pages.loading,
+                        onLoadMore = ::more,
+                        resetKey = query,
+                    ),
+            ) {
                 if (filtering) {
                     item { TagChoice(allTags) { choose(null) } }
                     item { TagChoice(untagged) { choose(UNTAGGED) } }
@@ -867,9 +897,12 @@ internal fun BookmarkTagPicker(
                     Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
                         when {
                             pages.failed -> RetryNote(t(R.string.failed_load), ::more)
-                            pages.page == null || pages.page?.next != null -> {
-                                LaunchedEffect(pages, pages.page?.next) { more() }
-                                if (tagItems.isEmpty()) LoadingNote() else LoadingMoreNote()
+                            pages.page == null ||
+                                (tagItems.isEmpty() && pages.page?.next != null) -> {
+                                if (pages.page?.next != null) {
+                                    LaunchedEffect(pages, pages.page?.next) { more() }
+                                }
+                                LoadingNote()
                             }
                             pages.page?.items.isNullOrEmpty() -> EmptyState(
                                 t(R.string.local_ui_0128),

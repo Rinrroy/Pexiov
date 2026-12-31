@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -49,7 +49,6 @@ import com.nexio.pixiv.data.appendCollectionPage
 import com.nexio.pixiv.ui.components.AuthorAvatar
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.PagePullToRefresh
@@ -57,7 +56,9 @@ import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.WorkArt
 import com.nexio.pixiv.ui.components.WorkCover
 import com.nexio.pixiv.ui.components.coverBand
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -134,14 +135,6 @@ fun CollectionsScreen(
     }
 
     val gridState = rememberLazyStaggeredGridState()
-    LaunchedEffect(gridState, selected) {
-        snapshotFlow {
-            val info = gridState.layoutInfo
-            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (failure == null && !endReached && !loading && total > 0 && last >= total - 4) load(reset = false)
-        }
-    }
 
     NexioSubPage(
         title = com.nexio.pixiv.data.I18n.t(R.string.collections),
@@ -169,7 +162,13 @@ fun CollectionsScreen(
                     .fillMaxSize()
                     .scrollEdge(gridState, scrollBehavior)
                     .collapsibleTopInset(scrollBehavior)
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .followLoadMore(
+                        enabled = items.isNotEmpty() && !endReached,
+                        loading = loading && !refreshing,
+                        onLoadMore = { scope.launch { load(reset = false) } },
+                        resetKey = selected,
+                    ),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -242,11 +241,11 @@ fun CollectionsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
-                                loading && !refreshing -> LoadingMoreNote()
                                 failure != null -> RetryNote(failure.orEmpty()) { scope.launch { load(reset = retryFirst) } }
                                 endReached -> NexioText(
                                     text = t(R.string.local_ui_0031),
                                     style = NexioTheme.textStyles.footnote2,
+                                    fontSize = 14.sp,
                                     color = NexioTheme.colorScheme.onSurfaceVariant,
                                 )
                             }

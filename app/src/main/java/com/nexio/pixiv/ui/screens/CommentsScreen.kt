@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -57,7 +57,9 @@ import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.components.commentTextWithinLimit
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.launch
 
@@ -111,6 +113,7 @@ internal fun CommentsScreen(
         } else {
             if (loadingMore || !hasNext) return
             loadingMore = true
+            error = null
         }
         val offset = if (reset) 0 else items.size
         scope.launch {
@@ -121,7 +124,7 @@ internal fun CommentsScreen(
                     closed = page.closed
                     error = null
                 }
-                .onFailure { if (!reset || items.isEmpty()) error = ErrorText.of(it) }
+                .onFailure { error = ErrorText.of(it) }
             loading = false
             loadingMore = false
         }
@@ -244,7 +247,13 @@ internal fun CommentsScreen(
                     .fillMaxSize()
                     .scrollEdge(listState, behavior)
                     .collapsibleTopInset(behavior)
-                    .nestedScroll(behavior.nestedScrollConnection),
+                    .nestedScroll(behavior.nestedScrollConnection)
+                    .followLoadMore(
+                        enabled = items.isNotEmpty() && hasNext,
+                        loading = loadingMore,
+                        onLoadMore = { loadRoots(false) },
+                        resetKey = listOf(novel, workId),
+                    ),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -305,26 +314,15 @@ internal fun CommentsScreen(
                                 onLoadMoreReplies = { loadReplies(comment.id, more = true) },
                             )
                         }
-                        if (loadingMore) {
-                            item(key = "more-loading") {
-                                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                    LoadingMoreNote()
-                                }
-                            }
-                        } else if (error != null) {
+                        if (error != null) {
                             item(key = "more-retry") { RetryNote(error.orEmpty()) { loadRoots(false) } }
-                        } else if (hasNext) {
-                            item(key = "more") {
-                                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    FlatTextButton(text = t(R.string.load_more_comments), onClick = { loadRoots(false) })
-                                }
-                            }
-                        } else {
+                        } else if (!hasNext) {
                             item(key = "end") {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                                     NexioText(
                                         text = t(R.string.local_ui_0031),
                                         style = NexioTheme.textStyles.footnote2,
+                                        fontSize = 14.sp,
                                         color = NexioTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }

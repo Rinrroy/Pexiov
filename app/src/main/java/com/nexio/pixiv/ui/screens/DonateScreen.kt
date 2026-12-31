@@ -43,7 +43,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.smalltitle.SmallTitle
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -59,10 +58,11 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.followLoadMore
+import com.nexio.pixiv.ui.components.scrollEdge
 import kotlinx.coroutines.launch
 
 /** 名单的加载状态：区分「加载中 / 成功 / 失败」，失败时给重试入口。 */
@@ -107,8 +107,9 @@ internal fun DonateScreen(
     }
 
     suspend fun loadMore() {
-        if (loadingMore || !hasMore || loadMoreFailed || loadState != DonateLoadState.Ready) return
+        if (loadingMore || !hasMore || loadState != DonateLoadState.Ready) return
         loadingMore = true
+        loadMoreFailed = false
         val page = DonationsClient.fetch(offset = donations.size)
         if (page.failed) {
             loadMoreFailed = true
@@ -136,18 +137,19 @@ internal fun DonateScreen(
             recordKey = listOf(donations, podium, loadState, loadingMore, loadMoreFailed, hasMore),
         ) { behavior, _, _ ->
             val listState = rememberLazyListState()
-            LaunchedEffect(listState, hasMore, loadMoreFailed) {
-                snapshotFlow { listState.canScrollForward }.collect { canScroll ->
-                    if (!canScroll && donations.isNotEmpty()) loadMore()
-                }
-            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .scrollEdge(listState, behavior)
                     .collapsibleTopInset(behavior)
-                    .nestedScroll(behavior.nestedScrollConnection),
+                    .nestedScroll(behavior.nestedScrollConnection)
+                    .followLoadMore(
+                        enabled = donations.isNotEmpty() && hasMore && loadState == DonateLoadState.Ready,
+                        loading = loadingMore,
+                        onLoadMore = { scope.launch { loadMore() } },
+                        resetKey = loadState,
+                    ),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -508,14 +510,8 @@ private fun DonateListTail(
     hasMore: Boolean,
     onLoadMore: () -> Unit,
 ) {
-    when {
-        loadingMore -> LoadingMoreNote()
-        loadMoreFailed -> RetryNote(onRetry = onLoadMore)
-        hasMore -> FlatTextButton(
-            text = t(R.string.load_more),
-            onClick = onLoadMore,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    if (loadMoreFailed) {
+        RetryNote(onRetry = onLoadMore)
     }
 }
 

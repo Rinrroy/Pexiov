@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +37,6 @@ import com.nexio.pixiv.data.FanboxPlan
 import com.nexio.pixiv.data.FanboxPost
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.components.AuthorAvatar
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.RetryNote
 
 /** FANBOX 图片必须带 fanbox.cc 的 Referer 才能加载。 */
@@ -106,14 +106,13 @@ internal fun FanboxListTail(
 ) {
     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
         when {
-            loadingMore -> LoadingMoreNote()
             error != null -> RetryNote(error, onMore)
             endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            else -> FlatTextButton(text = t(R.string.load_more), onClick = onMore)
         }
     }
 }

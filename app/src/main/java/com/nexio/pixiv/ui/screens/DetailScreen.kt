@@ -81,7 +81,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -98,7 +97,6 @@ import com.haooz.nexioui.overlaydialog.OverlayDialog
 import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.SharedScrollBehavior
@@ -144,12 +142,14 @@ import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
 import com.nexio.pixiv.ui.components.rememberInlineComments
 import com.nexio.pixiv.ui.components.rememberTranslatedText
+import com.nexio.pixiv.ui.components.scrollEdge
+import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.morph.DetailRestoreFullStage
 import com.nexio.pixiv.ui.morph.LocalDetailRestoreStage
-import kotlin.math.sqrt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -446,9 +446,6 @@ private fun DetailContent(
     LaunchedEffect(detail.pageCount) {
         if (pagerState.currentPage > detail.pageCount - 1) pagerState.animateScrollToPage(0)
     }
-    // 相关推荐滚到底自动续下一批（放在列表作用域外：LazyVerticalStaggeredGrid 内容 lambda 不是 @Composable）
-    RelatedAutoLoadEffect(gridState = gridState, viewModel = viewModel, relatedState = relatedState)
-
     // 首图加载/占位切换后补录一帧采样层；页码变化也在绘制期补录，不订阅组合。
     val artworkVersion = remember { mutableIntStateOf(0) }
     val onArtworkLoaded: () -> Unit = remember(artworkVersion) { { artworkVersion.intValue++ } }
@@ -468,7 +465,7 @@ private fun DetailContent(
         }
     }
     val scrollToTop: () -> Unit = remember(scope, gridState, density) {
-        { scope.launch { gridState.animateToTopSmooth(density) } }
+        { scope.launch { gridState.smoothScrollToTop(density) } }
     }
     val likedProvider = remember(viewModel) { { viewModel.liked } }
 
@@ -495,7 +492,15 @@ private fun DetailContent(
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
                 state = gridState,
-                modifier = Modifier.fillMaxSize().scrollEdge(gridState, scrollBehavior),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEdge(gridState, scrollBehavior)
+                    .followLoadMore(
+                        enabled = relatedState.value.isNotEmpty() && !viewModel.relatedEndReached,
+                        loading = viewModel.relatedLoadingMore,
+                        onLoadMore = viewModel::loadMoreRelated,
+                        resetKey = detail.id,
+                    ),
                 contentPadding = PaddingValues(start = DetailHorizontalPadding, end = DetailHorizontalPadding, bottom = 128.dp),
                 verticalItemSpacing = 10.dp,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -675,30 +680,6 @@ private fun rememberArtworkComments(
     existingState: InlineCommentsState,
 ): InlineCommentsState =
     rememberInlineComments(novel = false, id = detailId, enabled = contentReady.value, existingState = existingState)
-
-/**
- * 相关推荐滚动续拉：贴近列表底部时提前请求下一批。
- * 只在本节点读取列表长度与加载标志，加载状态变化不会重组整页。
- */
-@Composable
-private fun RelatedAutoLoadEffect(
-    gridState: LazyStaggeredGridState,
-    viewModel: DetailViewModel,
-    relatedState: State<List<Illust>>,
-) {
-    val relatedCount = relatedState.value.size
-    val loadingMore = viewModel.relatedLoadingMore
-    val endReached = viewModel.relatedEndReached
-    LaunchedEffect(gridState, relatedCount, loadingMore, endReached) {
-        if (loadingMore || endReached || relatedCount == 0) return@LaunchedEffect
-        snapshotFlow {
-            val info = gridState.layoutInfo
-            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 4) viewModel.loadMoreRelated()
-        }
-    }
-}
 
 /**
  * 「作者以上」整块：主图 / 分 P 缩略条 / 简介与操作。
@@ -920,12 +901,8 @@ private fun RelatedTail(
     endReached: Boolean,
     onLoadMore: () -> Unit,
 ) {
-    when {
-        loadingMore -> com.nexio.pixiv.ui.components.LoadingMoreNote()
-        failed -> RetryNote(onRetry = onLoadMore)
-        !endReached -> Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            FlatTextButton(text = t(R.string.load_more), onClick = onLoadMore)
-        }
+    if (failed) {
+        RetryNote(onRetry = onLoadMore)
     }
 }
 
@@ -1544,46 +1521,4 @@ private fun DetailTopBarHost(
         onViewCover = onViewCover,
         onTranslate = onTranslate,
     )
-}
-
-/**
- * 一次连续动画回到顶部。
- *
- * 框架自带的 animateScrollToItem 每次最多按 2500dp 分段，远距离时每段都重新从 0 加速再减速，
- * 看起来是一截一截地停。这里在同一段滚动会话里连续控制速度：远离顶部时加速到上限，
- * 顶部进入视口后按剩余距离连续减速到 0，全程只改变一次方向。
- */
-private suspend fun LazyStaggeredGridState.animateToTopSmooth(density: Density) {
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset <= 0) return
-    val maxSpeed = with(density) { 5200.dp.toPx() }
-    val acceleration = with(density) { 26000.dp.toPx() }
-    val deceleration = with(density) { 32000.dp.toPx() }
-    val minSpeed = with(density) { 140.dp.toPx() }
-    scroll {
-        var speed = 0f
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.032f)
-            last = now
-            val info = layoutInfo
-            val topItem = info.visibleItemsInfo.firstOrNull { it.index == 0 }
-            val remaining = topItem?.let { (-it.offset.y).coerceAtLeast(0).toFloat() }
-            if (remaining != null && remaining <= 0.5f) break
-            if (remaining != null) {
-                val braking = sqrt(2f * deceleration * remaining)
-                val desired = minOf(maxSpeed, maxOf(minSpeed, braking))
-                speed = if (speed > desired) {
-                    (speed - deceleration * dt).coerceAtLeast(desired)
-                } else {
-                    (speed + acceleration * dt).coerceAtMost(desired)
-                }
-            } else {
-                speed = (speed + acceleration * dt).coerceAtMost(maxSpeed)
-            }
-            if (dt <= 0f) continue
-            val consumed = scrollBy(-speed * dt)
-            if (consumed >= -0.01f) break
-        }
-    }
 }

@@ -66,7 +66,6 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.SearchPeriod
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.SearchTarget
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.RetryNote
 import java.io.IOException
 import kotlin.coroutines.resumeWithException
@@ -309,17 +308,11 @@ internal fun SearchResultTail(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            loadingMore -> LoadingMoreNote()
             failed -> RetryNote(onRetry = onLoadMore)
-            !endReached -> NexioText(
-                text = t(R.string.local_ui_0011),
-                style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-            )
-            else -> NexioText(
+            endReached -> NexioText(
                 text = endText,
                 style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
             )

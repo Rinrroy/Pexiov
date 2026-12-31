@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +30,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -51,7 +51,6 @@ import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.PagePullToRefresh
@@ -60,10 +59,12 @@ import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -204,24 +205,6 @@ fun RecommendScreen(
         onToggleAll = { selection.toggleAll(items) },
     )
 
-    // 触底续页：列表和瀑布流各看各的可见范围，都交给 viewModel.loadMore()（内部按当前分类派发）
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 3) viewModel.loadMore()
-        }
-    }
-    LaunchedEffect(gridState, columns) {
-        snapshotFlow {
-            val info = gridState.layoutInfo
-            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - columns * 2) viewModel.loadMore()
-        }
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth().background(surface)) {
             PagePullToRefresh(
@@ -235,7 +218,13 @@ fun RecommendScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .scrollEdge(listState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .followLoadMore(
+                                enabled = !empty && !endReached,
+                                loading = loadingMore,
+                                onLoadMore = { viewModel.loadMore() },
+                                resetKey = tab,
+                            ),
                         contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -270,7 +259,7 @@ fun RecommendScreen(
                             }
                         }
                         if (!empty) item(key = "recommend-footer") {
-                            RecommendFooter(loadingMore, viewModel::loadMore, endReached, viewModel.moreFailed)
+                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 } else {
@@ -280,7 +269,13 @@ fun RecommendScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .scrollEdge(gridState, scrollBehavior)
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .followLoadMore(
+                                enabled = !empty && !endReached,
+                                loading = loadingMore,
+                                onLoadMore = { viewModel.loadMore() },
+                                resetKey = tab,
+                            ),
                         contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -318,7 +313,7 @@ fun RecommendScreen(
                             }
                         }
                         if (!empty) item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
-                            RecommendFooter(loadingMore, viewModel::loadMore, endReached, viewModel.moreFailed)
+                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 }
@@ -368,24 +363,25 @@ private fun RecommendTabsHeader(
 
 @Composable
 private fun RecommendFooter(
-    loadingMore: Boolean,
     loadMore: () -> Unit,
     endReached: Boolean,
     failed: Boolean,
 ) {
-    Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            loadingMore -> LoadingMoreNote()
-            failed -> RetryNote(onRetry = loadMore)
-            endReached -> NexioText(
+    when {
+        failed -> Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) { RetryNote(onRetry = loadMore) }
+        endReached -> Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            NexioText(
                 text = t(R.string.local_ui_0031),
                 style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
-            else -> FlatTextButton(text = t(R.string.load_more), onClick = loadMore)
         }
     }
 }

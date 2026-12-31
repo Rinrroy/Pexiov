@@ -49,7 +49,6 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.navstack.LocalPageVisible
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
@@ -84,10 +83,11 @@ import com.nexio.pixiv.data.TagAbstractTranslation
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.quietClick
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -278,7 +278,17 @@ internal fun FanboxHomeScreen(
                 .imePadding()
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .followLoadMore(
+                    enabled = if (searching) {
+                        results.creators.isNotEmpty() && results.nextPage != null
+                    } else {
+                        tab == 1 && creators.isNotEmpty() && !endReached
+                    },
+                    loading = if (searching) results.loading else loadingMore,
+                    onLoadMore = if (searching) results::requestPage else ::loadMore,
+                    resetKey = listOf(searching, submitted, tab),
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -384,17 +394,6 @@ internal fun FanboxHomeScreen(
                     item(key = "rec-head") { SmallTitle(text = t(R.string.creators_picked)) }
                     items(creators, key = { "c-${it.creatorId}" }) { c ->
                         FanboxCreatorTile(c = c, onClick = { onOpenCreator(c.creatorId) })
-                    }
-                    if (loadingMore || !endReached) {
-                        item(key = "rec-tail") {
-                            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                if (loadingMore) {
-                                    LoadingMoreNote()
-                                } else {
-                                    FlatTextButton(text = t(R.string.view_more), onClick = { loadMore() })
-                                }
-                            }
-                        }
                     }
                 }
                 if (!loading && creators.isEmpty() && error == null && official.isEmpty()) {
@@ -616,7 +615,13 @@ internal fun FanboxCreatorScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .followLoadMore(
+                    enabled = creator != null && posts.isNotEmpty() && !endReached,
+                    loading = loadingMore,
+                    onLoadMore = ::loadMore,
+                    resetKey = listOf(creatorId, sort),
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -845,7 +850,13 @@ internal fun FanboxTagScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .followLoadMore(
+                    enabled = posts.isNotEmpty() && nextUrl != null && !endReached,
+                    loading = loadingMore,
+                    onLoadMore = ::loadMore,
+                    resetKey = tag,
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,

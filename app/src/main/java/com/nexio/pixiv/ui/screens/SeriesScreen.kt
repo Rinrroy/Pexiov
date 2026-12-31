@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +37,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatTextButton
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
@@ -56,12 +56,13 @@ import com.nexio.pixiv.data.SeriesSync
 import com.nexio.pixiv.data.seriesError
 import com.nexio.pixiv.ui.components.EmptyState
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.SkeletonBlock
 import com.nexio.pixiv.ui.components.SkeletonParagraph
+import com.nexio.pixiv.ui.components.followLoadMore
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -119,7 +120,15 @@ internal fun SeriesScreen(
         val latest = data?.latest
         val followed = entry?.followed == true
         val title = if (ref.novel) R.string.novel_series else R.string.manga_series
-        SeriesList(t(title), onBack, listOf(rows.size, loading, problem, entry)) { list ->
+        SeriesList(
+            title = t(title),
+            onBack = onBack,
+            record = listOf(rows.size, loading, problem, entry),
+            followEnabled = rows.isNotEmpty() && data?.next != null,
+            followLoading = loading,
+            onMore = ::more,
+            followKey = listOf(ref.id, ref.novel),
+        ) { list ->
             if (owner <= 0) return@SeriesList
             item(key = "intro") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,8 +181,9 @@ internal fun SeriesScreen(
                     when {
                         loading -> LoadingNote()
                         problem != null -> LoadFailure(problem.orEmpty(), onRetry = ::more)
-                        data?.next != null -> EmptyState(t(R.string.local_ui_0136)) {
-                            FlatTextButton(text = t(R.string.load_more), onClick = ::more)
+                        data?.next != null -> {
+                            LaunchedEffect(data.next) { more() }
+                            LoadingNote()
                         }
                         else -> EmptyState(t(R.string.local_ui_0057), detail = t(R.string.local_ui_0023))
                     }
@@ -186,12 +196,12 @@ internal fun SeriesScreen(
             item(key = "footer") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        loading -> LoadingMoreNote()
                         problem != null -> RetryNote(problem.orEmpty(), ::more)
-                        data?.next != null -> {
-                            FlatTextButton(text = t(R.string.load_more), onClick = { more() }, modifier = Modifier.fillMaxWidth())
-                        }
-                        else -> SeriesCaption(t(R.string.local_ui_0031))
+                        data?.next == null -> NexioText(
+                            text = t(R.string.local_ui_0031),
+                            fontSize = 14.sp,
+                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -359,7 +369,16 @@ private fun SeriesCaption(text: String, highlight: Boolean = false) {
 }
 
 @Composable
-private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: LazyListScope.(LazyListState) -> Unit) {
+private fun SeriesList(
+    title: String,
+    onBack: () -> Unit,
+    record: Any,
+    followEnabled: Boolean = false,
+    followLoading: Boolean = false,
+    onMore: () -> Unit = {},
+    followKey: Any? = Unit,
+    content: LazyListScope.(LazyListState) -> Unit,
+) {
     val context = LocalContext.current.applicationContext
     val diskError by SeriesStore.storageFailed.collectAsState()
     val list = rememberLazyListState()
@@ -368,7 +387,13 @@ private fun SeriesList(title: String, onBack: () -> Unit, record: Any, content: 
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().scrollEdge(list, behavior)
-                .collapsibleTopInset(behavior).nestedScroll(behavior.nestedScrollConnection),
+                .collapsibleTopInset(behavior).nestedScroll(behavior.nestedScrollConnection)
+                .followLoadMore(
+                    enabled = followEnabled,
+                    loading = followLoading,
+                    onLoadMore = onMore,
+                    resetKey = followKey,
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,

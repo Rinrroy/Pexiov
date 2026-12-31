@@ -40,7 +40,6 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.card.PressFeedbackType
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.ArrowUpDown
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.segmentedcontrol.SegmentedControlDefaults
 import com.haooz.nexioui.text.NexioText
@@ -68,17 +67,18 @@ import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RankBadge
 import com.nexio.pixiv.ui.components.ReportIllustEditBar
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.rankingSegmentIndex
 import com.nexio.pixiv.ui.shortLabel
 import kotlin.math.roundToInt
@@ -155,23 +155,6 @@ internal fun RankingScreen(
             if (columns <= 1) listState.scrollToItem(0) else gridState.scrollToItem(0)
             scrollBehavior.state.heightOffset = 0f
             viewModel.consumeScrollReset()
-        }
-    }
-
-    // 特色榜触底续页：单列与瀑布流哪个在用都看它（没在用的那个 total 为 0，不影响）
-    LaunchedEffect(featured) {
-        if (featured == null) return@LaunchedEffect
-        snapshotFlow {
-            val list = listState.layoutInfo
-            val grid = gridState.layoutInfo
-            val last = maxOf(
-                list.visibleItemsInfo.lastOrNull()?.index ?: -1,
-                grid.visibleItemsInfo.maxOfOrNull { it.index } ?: -1,
-            )
-            val total = maxOf(list.totalItemsCount, grid.totalItemsCount)
-            last to total
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (total > 0 && last >= total - 4) viewModel.loadMoreFeatured()
         }
     }
 
@@ -253,7 +236,13 @@ internal fun RankingScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEdge(listState, scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .followLoadMore(
+                            enabled = featured != null && !viewModel.featuredEndReached,
+                            loading = viewModel.featuredLoadingMore,
+                            onLoadMore = viewModel::loadMoreFeatured,
+                            resetKey = featured to viewModel.mode,
+                        ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -284,7 +273,13 @@ internal fun RankingScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEdge(gridState, scrollBehavior)
-                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .followLoadMore(
+                            enabled = featured != null && !viewModel.featuredEndReached,
+                            loading = viewModel.featuredLoadingMore,
+                            onLoadMore = viewModel::loadMoreFeatured,
+                            resetKey = featured to viewModel.mode,
+                        ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalItemSpacing = 10.dp,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -418,16 +413,11 @@ private fun FeaturedFooter(viewModel: RankingViewModel) {
         contentAlignment = Alignment.Center,
     ) {
         when {
-            viewModel.featuredLoadingMore -> LoadingMoreNote()
             viewModel.featuredError != null -> RetryNote(onRetry = viewModel::loadMoreFeatured)
             viewModel.featuredEndReached -> NexioText(
                 text = t(R.string.local_ui_0031),
                 style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> NexioText(
-                text = t(R.string.local_ui_0011),
-                style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
         }

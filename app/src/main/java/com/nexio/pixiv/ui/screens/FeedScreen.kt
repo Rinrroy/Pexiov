@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -80,7 +80,6 @@ import com.nexio.pixiv.ui.components.IllustSelectionCheck
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.PagePullToRefresh
@@ -92,11 +91,13 @@ import com.nexio.pixiv.ui.components.WorkCover
 import com.nexio.pixiv.ui.components.WorkHeart
 import com.nexio.pixiv.ui.components.bottomBarContentPadding
 import com.nexio.pixiv.ui.components.coverBand
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.quietClick
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -233,29 +234,29 @@ internal fun FeedScreen(
         val newWorks = rememberVisibleWorks(viewModel.newWorks, newSub)
         val newNovels = rememberUnmutedNovels(viewModel.newNovels)
 
-        // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
-        LaunchedEffect(listState, tab, sub) {
-            snapshotFlow {
-                val info = listState.layoutInfo
-                (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-            }.distinctUntilChanged().collect { (last, total) ->
-                if (total > 0 && last >= total - 3) {
-                    if (tab == 0 && viewModel.followSub == WorkKind.NOVEL) viewModel.loadMoreFollowNovels()
-                    if (tab == 2) viewModel.loadMoreMypixiv()
-                    if (tab == 3) viewModel.loadMoreNew()
-                }
-            }
+        val tabFollowLoadingMore = when (tab) {
+            0 -> if (followSub == WorkKind.NOVEL) viewModel.followNovelsLoadingMore else viewModel.loadingMore
+            2 -> mypixivLoadingMore
+            3 -> if (newSub == WorkKind.NOVEL) viewModel.newNovelsLoadingMore else viewModel.newWorksLoadingMore
+            else -> false
         }
-        LaunchedEffect(gridState, columns, tab, sub) {
-            snapshotFlow {
-                val info = gridState.layoutInfo
-                (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-            }.distinctUntilChanged().collect { (last, total) ->
-                if (total > 0 && last >= total - columns * 2) {
-                    if (tab == 0 && viewModel.followSub == WorkKind.NOVEL) viewModel.loadMoreFollowNovels()
-                    if (tab == 2) viewModel.loadMoreMypixiv()
-                    if (tab == 3) viewModel.loadMoreNew()
-                }
+        val tabFollowEnabled = when (tab) {
+            0 -> if (followSub == WorkKind.NOVEL) {
+                followNovels.isNotEmpty() && !viewModel.followNovelsEnd
+            } else {
+                entries.isNotEmpty() && next != null
+            }
+            2 -> (if (mypixivSub == WorkKind.NOVEL) mypixivNovels.isNotEmpty() else mypixivWorks.isNotEmpty()) && !mypixivEnd
+            3 -> (if (newSub == WorkKind.NOVEL) newNovels.isNotEmpty() else newWorks.isNotEmpty()) &&
+                if (newSub == WorkKind.NOVEL) !viewModel.newNovelsEnd else !viewModel.newWorksEnd
+            else -> false
+        }
+        val loadMoreForTab: () -> Unit = {
+            when (tab) {
+                0 -> if (viewModel.followSub == WorkKind.NOVEL) viewModel.loadMoreFollowNovels() else viewModel.loadMore()
+                2 -> viewModel.loadMoreMypixiv()
+                3 -> viewModel.loadMoreNew()
+                else -> Unit
             }
         }
 
@@ -309,7 +310,13 @@ internal fun FeedScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .scrollEdge(listState, scrollBehavior)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                .followLoadMore(
+                                    enabled = tabFollowEnabled,
+                                    loading = tabFollowLoadingMore,
+                                    onLoadMore = loadMoreForTab,
+                                    resetKey = listOf(tab, followSub, mypixivSub, newSub),
+                                ),
                             contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
                             verticalArrangement = Arrangement.spacedBy(listItemGap),
                             horizontalAlignment = if (tab == 0) Alignment.CenterHorizontally else Alignment.Start,
@@ -361,7 +368,13 @@ internal fun FeedScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .scrollEdge(gridState, scrollBehavior)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                .followLoadMore(
+                                    enabled = tabFollowEnabled,
+                                    loading = tabFollowLoadingMore,
+                                    onLoadMore = loadMoreForTab,
+                                    resetKey = listOf(tab, followSub, mypixivSub, newSub),
+                                ),
                             contentPadding = homePadding(scrollBehavior, 16.dp, bottom),
                             verticalItemSpacing = 10.dp,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -531,9 +544,7 @@ private fun feedItems(
                         failure != null -> LoadFailure(title = I18n.t(R.string.feed_couldnt_load_feed), onRetry = viewModel::retry)
                         viewModel.page == null || viewModel.loadingMore -> LoadingNote()
                         next == null -> EmptyState(I18n.t(R.string.local_ui_0061))
-                        viewModel.manualMore -> EmptyState(I18n.t(R.string.local_ui_0061)) {
-                            FlatTextButton(text = I18n.t(R.string.load_more), onClick = viewModel::loadMore)
-                        }
+                        viewModel.manualMore -> EmptyState(I18n.t(R.string.local_ui_0061))
                         !viewModel.refreshing -> {
                             LaunchedEffect(next) { viewModel.loadMore() }
                             LoadingNote()
@@ -711,18 +722,12 @@ private fun FollowTail(
     Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
         when {
             failure != null -> FeedRetry(viewModel::retry)
-            viewModel.page == null || viewModel.loadingMore -> LoadingMoreNote()
-            viewModel.refreshing -> Unit
             next == null -> NexioText(
                 text = I18n.t(R.string.local_ui_0031),
                 style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
                 color = color,
             )
-            viewModel.manualMore -> FlatTextButton(
-                text = I18n.t(R.string.load_more),
-                onClick = viewModel::loadMore,
-            )
-            else -> LaunchedEffect(next) { viewModel.loadMore() }
         }
     }
 }
@@ -874,23 +879,20 @@ private fun LazyEmit.feedTail(
             } else if (failed) {
                 LoadFailure(onRetry = onMore)
             } else {
-                EmptyState(I18n.t(emptyText)) {
-                    if (!end) FlatTextButton(text = I18n.t(R.string.load_more), onClick = onMore)
-                }
+                EmptyState(I18n.t(emptyText))
             }
         }
     } else {
         item(key = "feed-tail", fullSpan = true) {
             Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                 when {
-                    loadingMore -> LoadingMoreNote()
                     failed -> RetryNote(onRetry = onMore)
                     end -> NexioText(
                         text = I18n.t(R.string.local_ui_0031),
                         style = NexioTheme.textStyles.footnote2,
+                        fontSize = 14.sp,
                         color = NexioTheme.colorScheme.onSurfaceVariant,
                     )
-                    else -> FlatTextButton(text = I18n.t(R.string.load_more), onClick = onMore)
                 }
             }
         }

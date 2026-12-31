@@ -72,7 +72,6 @@ import com.haooz.nexioui.iconbutton.IconButton
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.progressiveblurtopbar.ProgressiveBlurTopBar
 import com.haooz.nexioui.scaffold.Scaffold
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.searchbar.InputField
 import com.haooz.nexioui.searchbar.SearchBar
 import com.haooz.nexioui.text.NexioText
@@ -105,18 +104,20 @@ import com.nexio.pixiv.ui.components.IllustCard
 import com.nexio.pixiv.ui.components.IllustEditBottomBar
 import com.nexio.pixiv.ui.components.IllustTile
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.LocalScrollToTopController
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagInfoCard
 import com.nexio.pixiv.ui.components.TopBarEditIconButton
 import com.nexio.pixiv.ui.components.UserPreviewCard
+import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.landscapeColumns
 import com.nexio.pixiv.ui.components.rememberIllustEditActionSet
 import com.nexio.pixiv.ui.components.rememberIllustMultiSelectState
 import com.nexio.pixiv.ui.components.rememberIsPhoneLandscape
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import com.nexio.pixiv.ui.rankedIllustPages
 import kotlin.math.roundToInt
@@ -317,18 +318,6 @@ fun SearchScreen(
     LaunchedEffect(SearchSession.searchType, SearchSession.searched, AuthManager.isLoggedIn) {
         controller.ensureRecommendedUsers()
     }
-    // 推荐用户触底续页
-    LaunchedEffect(tagListState, SearchSession.searchType) {
-        snapshotFlow {
-            val info = tagListState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 1 && !SearchSession.searched && total > 0 && last >= total - 3) {
-                controller.loadMoreRecommendedUsers()
-            }
-        }
-    }
-
     fun doSearch(word: String, bypassCache: Boolean = false) = controller.doSearch(word, bypassCache)
 
     /** 把标签拼进当前搜索词：标签写成 #标签，多个标签空格分隔即同时满足。 */
@@ -393,32 +382,6 @@ fun SearchScreen(
 
     fun loadMore() = controller.loadMore()
 
-    // 筛选可能把整页都滤掉，结果条数与列表下标都不变，靠下标变化不会再触发；
-    // 这里接住用户在列表底部的上滑手势，只有真的上滑才取下一页，不自动反复刷新。
-    val swipeLoadMore = remember(controller) {
-        var lastAt = 0L
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                if (source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-                if (available.y > -0.5f) return androidx.compose.ui.geometry.Offset.Zero
-                val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastAt < 600L) return androidx.compose.ui.geometry.Offset.Zero
-                if (controller.loading || controller.loadingMore || controller.loadMoreFailed || !SearchSession.searched ||
-                    SearchSession.endReached || SearchSession.error != null || SearchSession.searchType == 1
-                ) return androidx.compose.ui.geometry.Offset.Zero
-                lastAt = now
-                loadMore()
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
-
     val muteVersion = MuteStore.version
     val shown = rememberVisibleWorks(SearchSession.results)
     val users = remember(SearchSession.users, muteVersion) { SearchSession.users.filterNot { MuteStore.hiddenUser(it.userId) } }
@@ -462,36 +425,6 @@ fun SearchScreen(
         }
     }
 
-    // 单列：接近底部自动续页，不再需要点列表尾部的按钮。
-    LaunchedEffect(listState, SearchSession.searched, SearchSession.lastQuery) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
-        }
-    }
-    // 多列瀑布流同样按可见最大下标触发；列数越少门槛越靠近底部。
-    LaunchedEffect(gridState, SearchSession.searched, SearchSession.lastQuery, AppSettings.gridColumns, isPhoneLandscape) {
-        snapshotFlow {
-            val info = gridState.layoutInfo
-            (info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            val columns = searchGridColumns(AppSettings.gridColumns, isPhoneLandscape).coerceIn(1, 5)
-            val nearEnd = total > 0 && last >= total - maxOf(3, columns * 2)
-            if (SearchSession.searchType == 0 && !controller.loadMoreFailed && nearEnd) loadMore()
-        }
-    }
-    // 小说结果按页续接，滑到尾部自动取下一页。
-    LaunchedEffect(novelListState, SearchSession.searched, SearchSession.lastQuery) {
-        snapshotFlow {
-            val info = novelListState.layoutInfo
-            (info.visibleItemsInfo.lastOrNull()?.index ?: -1) to info.totalItemsCount
-        }.distinctUntilChanged().collect { (last, total) ->
-            if (SearchSession.searchType == 2 && !controller.loadMoreFailed && total > 0 && last >= total - 3) loadMore()
-        }
-    }
-
     val statusBar = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     // 顶栏自带状态栏内边距，实测高度即整页顶部避让高度（未量到前按状态栏 + 折叠顶栏兜底）
     val headerHeight = if (headerHeightPx > 0) {
@@ -510,14 +443,10 @@ fun SearchScreen(
         animationSpec = tween(durationMillis = if (suggestionsActive) 180 else 220),
         label = "searchContentFade",
     )
-    val continueSearch: @Composable () -> Unit = {
-        if (!SearchSession.endReached) {
-            when {
-                loadingMore -> LoadingMoreNote(text = I18n.t(R.string.legacy_searching))
-                loadMoreFailed -> RetryNote { loadMore() }
-                else -> FlatTextButton(text = t(R.string.keep_searching), onClick = { loadMore() })
-            }
-        }
+    val continueSearch: (@Composable () -> Unit)? = if (!SearchSession.endReached && loadMoreFailed) {
+        { RetryNote { loadMore() } }
+    } else {
+        null
     }
 
     // 采样层结构指纹：搜索态 / 结果 / 标签 / 登录态 / 搜索类型变化时补录一帧
@@ -619,6 +548,7 @@ fun SearchScreen(
                     activeList.firstVisibleItemIndex > 0 || activeList.firstVisibleItemScrollOffset > threshold
                 }
                 val actionAlpha = material.alpha().coerceIn(0f, 1f)
+                val scrollToTop = LocalScrollToTopController.current
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -630,6 +560,8 @@ fun SearchScreen(
                             showLargeTitle = true,
                             scrollBehavior = scrollBehavior,
                             materialState = material,
+                            onBarClick = { scrollToTop?.scrollToTop() },
+                            onBarClickLabel = t(R.string.back_top),
                             startAction = { backdropAlpha, shadowAlpha ->
                                 if (selection.editing) {
                                     TopBarEditIconButton(
@@ -984,7 +916,14 @@ fun SearchScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scrollEdge(tagListState, scrollBehavior)
-                                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .followLoadMore(
+                                        enabled = SearchSession.searchType == 1 && !SearchSession.searched &&
+                                            recUsers.isNotEmpty() && !recUsersEnd,
+                                        loading = recUsersLoading,
+                                        onLoadMore = controller::loadMoreRecommendedUsers,
+                                        resetKey = "recommended-users",
+                                    ),
                                 contentPadding = PaddingValues(
                                     start = 12.dp,
                                     end = 12.dp,
@@ -1045,16 +984,10 @@ fun SearchScreen(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 14.dp),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
-                                                        when {
-                                                            recUsersLoading -> LoadingMoreNote()
-                                                            recUsersEnd -> NexioText(
+                                                        if (recUsersEnd) {
+                                                            NexioText(
                                                                 text = t(R.string.local_ui_0031),
-                                                                style = NexioTheme.textStyles.footnote1,
-                                                                color = NexioTheme.colorScheme.onSurfaceVariant,
-                                                            )
-                                                            else -> NexioText(
-                                                                text = t(R.string.local_ui_0011),
-                                                                style = NexioTheme.textStyles.footnote1,
+                                                                fontSize = 14.sp,
                                                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                                                             )
                                                         }
@@ -1174,7 +1107,13 @@ fun SearchScreen(
                                         .fillMaxSize()
                                         .scrollEdge(novelListState, scrollBehavior)
                                         .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                        .nestedScroll(swipeLoadMore),
+                                        .followLoadMore(
+                                            enabled = SearchSession.searched && novels.isNotEmpty() &&
+                                                !SearchSession.endReached && SearchSession.error == null,
+                                            loading = loadingMore,
+                                            onLoadMore = ::loadMore,
+                                            resetKey = listOf(SearchSession.lastQuery, SearchSession.searchType),
+                                        ),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
@@ -1238,7 +1177,13 @@ fun SearchScreen(
                                         .fillMaxSize()
                                         .scrollEdge(listState, scrollBehavior)
                                         .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                        .nestedScroll(swipeLoadMore),
+                                        .followLoadMore(
+                                            enabled = SearchSession.searched && shown.isNotEmpty() &&
+                                                !SearchSession.endReached && SearchSession.error == null,
+                                            loading = loadingMore,
+                                            onLoadMore = ::loadMore,
+                                            resetKey = listOf(SearchSession.lastQuery, SearchSession.searchType),
+                                        ),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
@@ -1295,7 +1240,13 @@ fun SearchScreen(
                                         .fillMaxSize()
                                         .scrollEdge(gridState, scrollBehavior)
                                         .nestedScroll(scrollBehavior.nestedScrollConnection)
-                                        .nestedScroll(swipeLoadMore),
+                                        .followLoadMore(
+                                            enabled = SearchSession.searched && shown.isNotEmpty() &&
+                                                !SearchSession.endReached && SearchSession.error == null,
+                                            loading = loadingMore,
+                                            onLoadMore = ::loadMore,
+                                            resetKey = listOf(SearchSession.lastQuery, SearchSession.searchType),
+                                        ),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,

@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.haooz.nexioui.card.Card
-import com.haooz.nexioui.scrolledge.scrollEdge
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -45,10 +44,11 @@ import com.nexio.pixiv.ui.components.FeedbackKindLabel
 import com.nexio.pixiv.ui.components.FeedbackReplyBlock
 import com.nexio.pixiv.ui.components.FeedbackStageBar
 import com.nexio.pixiv.ui.components.LoadFailure
-import com.nexio.pixiv.ui.components.LoadingMoreNote
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.RetryNote
+import com.nexio.pixiv.ui.components.followLoadMore
+import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -74,15 +74,6 @@ internal fun FeedbackRoadmapScreen(
     LaunchedEffect(vm.filter) {
         listState.scrollToItem(0)
     }
-    // 滑到底自动追加下一页
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward to vm.records.size }
-            .distinctUntilChanged()
-            .collect { (canScroll, _) ->
-                if (vm.records.isNotEmpty() && !canScroll && vm.error == null) vm.loadMore()
-            }
-    }
-
     NexioSubPage(
         title = t(R.string.development_progress),
         onBack = onBack,
@@ -126,7 +117,13 @@ internal fun FeedbackRoadmapScreen(
                 .fillMaxSize()
                 .scrollEdge(listState, behavior)
                 .collapsibleTopInset(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
+                .nestedScroll(behavior.nestedScrollConnection)
+                .followLoadMore(
+                    enabled = vm.records.isNotEmpty() && vm.hasMore,
+                    loading = vm.loadingMore,
+                    onLoadMore = vm::loadMore,
+                    resetKey = vm.filter,
+                ),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -148,11 +145,7 @@ internal fun FeedbackRoadmapScreen(
                     items(visible, key = { it.id }) { record ->
                         RoadmapCard(record)
                     }
-                    if (vm.loadingMore) {
-                        item(key = "more") {
-                            LoadingMoreNote()
-                        }
-                    } else if (vm.error != null) {
+                    if (vm.error != null) {
                         item(key = "retry-more") { RetryNote(onRetry = vm::loadMore) }
                     }
                 }
