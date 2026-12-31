@@ -5,6 +5,25 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** 仅 R-18 口径下插画推荐续页的一条 app-api R-18 排行查询。 */
+internal data class R18RankingQuery(val mode: RankingMode, val page: Int)
+
+/**
+ * 仅 R-18 口径下插画推荐的续页来源：app-api 的 R-18 排行。
+ *
+ * app-api 推荐流不出 R-18，官网 R-18 首页的推荐区（recommend / recommendByTag）也可能为空；
+ * 只有 R-18 排行能持续给出 R-18 作品。四个 R-18 榜（日 / 周 / 男性向 / 女性向）各翻几页，
+ * 按顺序消费，避免「仅 R-18」时推荐列表翻几页就没内容。
+ */
+internal object R18IllustFeed {
+    private const val PAGES_PER_BOARD = 4
+    val queries: List<R18RankingQuery> = buildList {
+        for (mode in listOf(RankingMode.DAILY_R18, RankingMode.WEEKLY_R18, RankingMode.MALE_R18, RankingMode.FEMALE_R18)) {
+            for (page in 1..PAGES_PER_BOARD) add(R18RankingQuery(mode, page))
+        }
+    }
+}
+
 /**
  * 官网首页 R-18 推荐（移植自 Pixiv-Shaft 的 818ec49b 做法）。
  *
@@ -19,7 +38,7 @@ internal object R18Recommend {
     private const val TIMEOUT_MS = 12_000L
     private val htmlTags = Regex("<[^>]+>")
 
-    /** 插画 R-18 推荐：为你推荐 + 按标签推荐。 */
+    /** 插画 R-18 推荐：为你推荐 + 按标签推荐，推荐区为空时用同页 R-18 榜兜底。 */
     suspend fun illusts(): List<Illust> = illustsFrom("illust") { parseTopIllust(it) }
 
     /** 漫画 R-18：官网 R-18 首页没有推荐区，取 R-18 漫画榜当填充。 */
@@ -52,7 +71,10 @@ internal object R18Recommend {
 
     // ── 纯解析（JVM 可单测）──────────────────────────────────────────
 
-    /** 插画：`page.recommend.ids` + `page.recommendByTag[].ids`，按序去重。 */
+    /**
+     * 插画：`page.recommend.ids` + `page.recommendByTag[].ids` + `page.ranking.items[].id`，按序去重。
+     * 推荐区可能为空（实测账号开了 R-18 浏览也会空），这时用同一页的 R-18 榜兜底，免得一条都没有。
+     */
     internal fun parseTopIllust(body: String): List<Illust> {
         val root = rootOf(body) ?: return emptyList()
         val page = bodyOf(root)?.get("page")
@@ -62,6 +84,7 @@ internal object R18Recommend {
                 ?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { entry ->
                     addAll(idsOf(entry.takeIf { it.isJsonObject }?.asJsonObject))
                 }
+            addAll(rankIds(page?.takeIf { it.isJsonObject }?.asJsonObject?.get("ranking")))
         }.distinct()
         return mapIllusts(root, ids)
     }
