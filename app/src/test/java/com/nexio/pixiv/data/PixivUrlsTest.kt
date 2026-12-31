@@ -4,10 +4,37 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** [PixivUrls] 的纯 JVM 单测：排行 / R18 档位映射 / 搜索分页口径。 */
 class PixivUrlsTest {
+
+    /** app-api 的 filter 跟着 R-18 口径走；别的测试类可能留下全局状态，开测前先归零。 */
+    @Before
+    fun resetR18Scope() {
+        AppSettings.r18Enabled = false
+        AppSettings.r18gEnabled = false
+        AppSettings.r18Scope = R18Scope.ALL.id
+    }
+
+    @Test
+    fun apiFilter_switches_to_for_ios_only_when_r18_is_wanted() {
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
+            PixivUrls.recommended(),
+        )
+        AppSettings.r18Enabled = true
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_ios&include_ranking_illusts=false",
+            PixivUrls.recommended(),
+        )
+        AppSettings.r18Enabled = false
+        AppSettings.r18Scope = R18Scope.SAFE_ONLY.id
+        assertTrue(PixivUrls.recommended().contains("filter=for_android"))
+        AppSettings.r18Scope = R18Scope.R18_ONLY.id
+        assertTrue(PixivUrls.recommended().contains("filter=for_ios"))
+    }
 
     @Test
     fun ranking_builds_web_url_with_and_without_date() {
