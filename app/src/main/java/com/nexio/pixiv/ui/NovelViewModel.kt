@@ -9,7 +9,11 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.Novel
+import com.nexio.pixiv.data.NovelRelated
 import com.nexio.pixiv.data.PixivRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 刚读过的正文留一份在内存里：详情页点「阅读」进阅读器不用再等一次网络。 */
@@ -46,10 +50,25 @@ internal class NovelViewModel(
     /** 作者的其他小说（详情页顶部作者行下方横排展示）。 */
     var otherNovels by mutableStateOf<List<Novel>>(emptyList())
         private set
+    /** 相关推荐：按当前作品标签找的同标签小说（排除自己与同作者）。 */
+    var related by mutableStateOf<List<Novel>>(emptyList())
+        private set
+    var relatedLoading by mutableStateOf(false)
+        private set
+    var relatedFailed by mutableStateOf(false)
+        private set
     private var otherRequested = false
+    private var relatedSeed: List<String> = emptyList()
+    private var relatedJob: Job? = null
 
     init {
-        if (detail == null) load() else loadOtherNovels(detail?.userId ?: novel.userId)
+        if (detail == null) {
+            loadRelated(novel)
+            load()
+        } else {
+            loadRelated(detail ?: novel)
+            loadOtherNovels(detail?.userId ?: novel.userId)
+        }
     }
 
     fun load() {
@@ -65,12 +84,14 @@ internal class NovelViewModel(
                     error = I18n.t(
                         if (AuthManager.isLoggedIn) R.string.no_text_available_read_yet else R.string.this_work_can_only_be,
                     )
+                    loadRelated(loaded)
                     loadOtherNovels(loaded.userId.takeIf { it > 0 } ?: novel.userId)
                 }
                 else -> {
                     val merged = loaded.withPreview(novel)
                     detail = merged
                     NovelDetailCache.put(merged)
+                    loadRelated(merged)
                     loadOtherNovels(merged.userId)
                 }
             }
@@ -87,5 +108,45 @@ internal class NovelViewModel(
             }.getOrDefault(emptyList())
             otherNovels = works.filter { it.id != novel.id }
         }
+    }
+
+    /** 相关推荐：用当前作品最多 3 个标签找同标签小说；同一组标签不重复请求。 */
+    private fun loadRelated(source: Novel) {
+        val tags = NovelRelated.seedTags(source.tags)
+        if (tags.isEmpty() || tags == relatedSeed) return
+        relatedSeed = tags
+        relatedJob?.cancel()
+        relatedLoading = true
+        relatedFailed = false
+        relatedJob = viewModelScope.launch {
+            // 偶发失败（限流、断网）先自动再试一次，免得整块静默消失
+            var items = fetchRelated(source)
+            if (items == null) {
+                delay(600)
+                items = fetchRelated(source)
+            }
+            relatedLoading = false
+            if (items == null) {
+                relatedFailed = true
+            } else {
+                related = items
+            }
+        }
+    }
+
+    private suspend fun fetchRelated(source: Novel): List<Novel>? = try {
+        repository.relatedNovels(source)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 相关推荐加载失败后重试。 */
+    fun retryRelated() {
+        relatedSeed = emptyList()
+        related = emptyList()
+        relatedFailed = false
+        loadRelated(detail ?: novel)
     }
 }

@@ -130,7 +130,10 @@ import com.nexio.pixiv.ui.components.AuthorRow
 import com.nexio.pixiv.ui.components.CommentDialogs
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingMoreNote
+import com.nexio.pixiv.ui.components.LoadingNote
+import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.TagFlow
@@ -305,10 +308,31 @@ fun NovelScreen(
     ) {
         ContentFilter.visibleNovels(viewModel.otherNovels).filterNot { it.id == shown.id }.distinctBy { it.id }
     }
+    val relatedNovels = remember(
+        viewModel.related,
+        shown.id,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.showAi,
+    ) {
+        ContentFilter.visibleNovels(viewModel.related).filterNot { it.id == shown.id }.distinctBy { it.id }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         DetailPageBackdrop(
-            recordKey = listOf(detail, MuteStore.version, titleExpanded, liked, showMore, hint, otherNovels.size),
+            recordKey = listOf(
+                detail,
+                MuteStore.version,
+                titleExpanded,
+                liked,
+                showMore,
+                hint,
+                otherNovels.size,
+                relatedNovels.size,
+                viewModel.relatedLoading,
+                viewModel.relatedFailed,
+            ),
             extraMustRecord = coverMustRecord,
             overlayTopBar = false,
             headerBlur = { scrollBehavior, backdrop ->
@@ -429,6 +453,26 @@ fun NovelScreen(
                             onOpenUser = onOpenUser,
                             collapsible = AppSettings.detailCommentsCollapsed,
                         )
+                    }
+
+                    val showRelated = relatedNovels.isNotEmpty() || viewModel.relatedLoading || viewModel.relatedFailed
+                    if (showRelated) {
+                        item(key = "related-header") {
+                            ArtworkSectionHeader(t(R.string.related_works))
+                        }
+                        if (relatedNovels.isEmpty()) {
+                            item(key = "related-pending") {
+                                if (viewModel.relatedFailed) {
+                                    LoadFailure(title = t(R.string.local_ui_0099)) { viewModel.retryRelated() }
+                                } else {
+                                    LoadingNote(text = t(R.string.loading_related))
+                                }
+                            }
+                        } else {
+                            items(relatedNovels, key = { "related-${it.id}" }) { work ->
+                                NovelCard(novel = work, onClick = { onOpenNovel(work) })
+                            }
+                        }
                     }
 
                     hint?.let { text ->
