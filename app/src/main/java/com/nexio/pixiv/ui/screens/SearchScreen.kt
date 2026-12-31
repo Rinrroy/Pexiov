@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -711,7 +712,7 @@ fun SearchScreen(
                 }
                 // 筛选玻璃下拉：按右侧筛选占位槽定位
                 if (!selection.editing) {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .onGloballyPositioned {
@@ -747,8 +748,12 @@ fun SearchScreen(
                                     ) { showFilter = false },
                             )
                         }
+                        val offset = with(density) {
+                            (filterSlotTopPx.floatValue - overlayTopPx.floatValue - shadowPaddingPx).coerceAtLeast(0f).toDp()
+                        }
                         SearchFilterMenu(
                             show = showFilter,
+                            availableHeight = maxHeight - offset - WindowInsets.systemBars.asPaddingValues().calculateBottomPadding(),
                             backdrop = backdrop,
                             fraction = filterFraction,
                             materialAlpha = actionAlpha,

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.gson.JsonParser
@@ -53,8 +56,10 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.dropdown.MorphDropdownMenu
 import com.haooz.nexioui.dropdown.MorphDropdownMenuItem
+import com.haooz.nexioui.dropdown.MorphDropdownShadowPadding
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.basic.ArrowUpDown
+import com.haooz.nexioui.icon.basic.Check
 import com.haooz.nexioui.icon.basic.Search
 import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.icon.extended.Filter
@@ -121,6 +126,7 @@ internal fun SearchFilterMenu(
     fraction: Animatable<Float, *>,
     materialAlpha: Float,
     sortMode: Int,
+    availableHeight: Dp,
     /** 小说分类：排序与时间范围照常生效，收藏筛选 / 浏览筛选只给插画用，不显示。 */
     novelMode: Boolean = false,
     /** 插画与小说搜索显示「检索范围」，用户搜索不显示。 */
@@ -144,8 +150,12 @@ internal fun SearchFilterMenu(
         showTargetScope = showTargetScope,
     )
     val expandedGroup = resolveExpandedFilterGroup(expandedKey, visibleGroups)
+    val scroll = rememberScrollState()
     LaunchedEffect(show) {
-        if (!show) expandedKey = null
+        if (!show) {
+            expandedKey = null
+            scroll.scrollTo(0)
+        }
     }
     LaunchedEffect(visibleGroups, expandedKey) {
         val resolved = resolveExpandedFilterGroup(expandedKey, visibleGroups)
@@ -166,114 +176,118 @@ internal fun SearchFilterMenu(
         materialAlpha = materialAlpha,
         baseStyle = NexioGlassStyle,
     ) {
-        MorphDropdownMenuItem(
-            text = "日期递减",
-            selected = sortMode == 1,
-            onClick = { onSort(1) },
-        )
-        MorphDropdownMenuItem(
-            text = "日期递增",
-            selected = sortMode == 2,
-            onClick = { onSort(2) },
-        )
-        MorphDropdownMenuItem(
-            text = t(R.string.popular),
-            summary = t(R.string.local_ui_0079),
-            selected = sortMode == 0,
-            onClick = { onSort(0) },
-        )
-        if (SearchFilterGroup.R18 in visibleGroups) {
-            SearchFilterExpandableHeader(
-                title = t(R.string.r18_restriction),
-                summary = r18ModeLabel(AppSettings.r18Scope),
-                expanded = expandedGroup == SearchFilterGroup.R18,
-                onClick = { toggleGroup(SearchFilterGroup.R18) },
+        // MorphDropdownMenu 内部按无界高度测量，扣除上下阴影与面板内边距后再限制滚动视口。
+        val limit = (availableHeight - MorphDropdownShadowPadding * 2 - 16.dp).coerceAtLeast(1.dp)
+        Column(Modifier.heightIn(max = limit).verticalScroll(scroll)) {
+            SearchFilterRow(
+                text = "日期递减",
+                selected = sortMode == 1,
+                onClick = { onSort(1) },
             )
-            if (expandedGroup == SearchFilterGroup.R18) {
-                SearchFilterOptionGroup(
-                    options = R18Scope.entries.map { mode ->
-                        SearchFilterOption(
-                            value = mode.id,
-                            label = r18ModeLabel(mode.id),
-                            selected = AppSettings.r18Scope == mode.id,
-                        )
-                    },
-                    onSelect = onR18Mode,
+            SearchFilterRow(
+                text = "日期递增",
+                selected = sortMode == 2,
+                onClick = { onSort(2) },
+            )
+            SearchFilterRow(
+                text = t(R.string.popular),
+                summary = t(R.string.local_ui_0079),
+                selected = sortMode == 0,
+                onClick = { onSort(0) },
+            )
+            if (SearchFilterGroup.R18 in visibleGroups) {
+                SearchFilterExpandableHeader(
+                    title = t(R.string.r18_restriction),
+                    summary = r18ModeLabel(AppSettings.r18Scope),
+                    expanded = expandedGroup == SearchFilterGroup.R18,
+                    onClick = { toggleGroup(SearchFilterGroup.R18) },
                 )
+                if (expandedGroup == SearchFilterGroup.R18) {
+                    SearchFilterOptionGroup(
+                        options = R18Scope.entries.map { mode ->
+                            SearchFilterOption(
+                                value = mode.id,
+                                label = r18ModeLabel(mode.id),
+                                selected = AppSettings.r18Scope == mode.id,
+                            )
+                        },
+                        onSelect = onR18Mode,
+                    )
+                }
             }
+            if (SearchFilterGroup.BOOKMARKS in visibleGroups) {
+                SearchFilterExpandableHeader(
+                    title = t(R.string.bookmark_filter),
+                    summary = SearchRules.bookmarkLabel(AppSettings.minBookmarks),
+                    expanded = expandedGroup == SearchFilterGroup.BOOKMARKS,
+                    onClick = { toggleGroup(SearchFilterGroup.BOOKMARKS) },
+                )
+                if (expandedGroup == SearchFilterGroup.BOOKMARKS) {
+                    SearchFilterOptionGroup(
+                        options = SearchRules.BOOKMARK_LEVELS.map { value ->
+                            SearchFilterOption(
+                                value = value,
+                                label = SearchRules.bookmarkLabel(value),
+                                selected = AppSettings.minBookmarks == value,
+                            )
+                        },
+                        onSelect = onMinBookmarks,
+                    )
+                }
+                SearchFilterExpandableHeader(
+                    title = t(R.string.views_filter),
+                    summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
+                    expanded = expandedGroup == SearchFilterGroup.VIEWS,
+                    onClick = { toggleGroup(SearchFilterGroup.VIEWS) },
+                )
+                if (expandedGroup == SearchFilterGroup.VIEWS) {
+                    SearchFilterOptionGroup(
+                        options = SEARCH_VIEW_LEVELS.map { value ->
+                            SearchFilterOption(
+                                value = value,
+                                label = if (value == 0) t(R.string.any) else "$value+",
+                                selected = AppSettings.minViews == value,
+                            )
+                        },
+                        onSelect = onMinViews,
+                    )
+                }
+            }
+            if (SearchFilterGroup.TARGET_SCOPE in visibleGroups) {
+                SearchFilterExpandableHeader(
+                    title = t(R.string.search_target_scope),
+                    summary = targetScopeLabel(AppSettings.searchTarget),
+                    expanded = expandedGroup == SearchFilterGroup.TARGET_SCOPE,
+                    onClick = { toggleGroup(SearchFilterGroup.TARGET_SCOPE) },
+                )
+                if (expandedGroup == SearchFilterGroup.TARGET_SCOPE) {
+                    SearchFilterOptionGroup(
+                        options = SearchTarget.values().map { scope ->
+                            SearchFilterOption(
+                                value = scope.id,
+                                label = targetScopeLabel(scope.id),
+                                selected = AppSettings.searchTarget == scope.id,
+                            )
+                        },
+                        onSelect = onTargetScope,
+                    )
+                }
+            }
+            SearchFilterSectionHeader(
+                title = t(R.string.time_range),
+                summary = periodLabel(AppSettings.searchPeriod),
+            )
+            SearchFilterOptionGroup(
+                options = SEARCH_PERIOD_OPTIONS.map { period ->
+                    SearchFilterOption(
+                        value = period,
+                        label = periodLabel(period),
+                        selected = AppSettings.searchPeriod == period,
+                    )
+                },
+                onSelect = onPeriod,
+            )
         }
-        if (SearchFilterGroup.BOOKMARKS in visibleGroups) {
-            SearchFilterExpandableHeader(
-                title = t(R.string.bookmark_filter),
-                summary = SearchRules.bookmarkLabel(AppSettings.minBookmarks),
-                expanded = expandedGroup == SearchFilterGroup.BOOKMARKS,
-                onClick = { toggleGroup(SearchFilterGroup.BOOKMARKS) },
-            )
-            if (expandedGroup == SearchFilterGroup.BOOKMARKS) {
-                SearchFilterOptionGroup(
-                    options = SearchRules.BOOKMARK_LEVELS.map { value ->
-                        SearchFilterOption(
-                            value = value,
-                            label = SearchRules.bookmarkLabel(value),
-                            selected = AppSettings.minBookmarks == value,
-                        )
-                    },
-                    onSelect = onMinBookmarks,
-                )
-            }
-            SearchFilterExpandableHeader(
-                title = t(R.string.views_filter),
-                summary = if (AppSettings.minViews > 0) "≥ ${AppSettings.minViews}" else t(R.string.any),
-                expanded = expandedGroup == SearchFilterGroup.VIEWS,
-                onClick = { toggleGroup(SearchFilterGroup.VIEWS) },
-            )
-            if (expandedGroup == SearchFilterGroup.VIEWS) {
-                SearchFilterOptionGroup(
-                    options = SEARCH_VIEW_LEVELS.map { value ->
-                        SearchFilterOption(
-                            value = value,
-                            label = if (value == 0) t(R.string.any) else "$value+",
-                            selected = AppSettings.minViews == value,
-                        )
-                    },
-                    onSelect = onMinViews,
-                )
-            }
-        }
-        if (SearchFilterGroup.TARGET_SCOPE in visibleGroups) {
-            SearchFilterExpandableHeader(
-                title = t(R.string.search_target_scope),
-                summary = targetScopeLabel(AppSettings.searchTarget),
-                expanded = expandedGroup == SearchFilterGroup.TARGET_SCOPE,
-                onClick = { toggleGroup(SearchFilterGroup.TARGET_SCOPE) },
-            )
-            if (expandedGroup == SearchFilterGroup.TARGET_SCOPE) {
-                SearchFilterOptionGroup(
-                    options = SearchTarget.values().map { scope ->
-                        SearchFilterOption(
-                            value = scope.id,
-                            label = targetScopeLabel(scope.id),
-                            selected = AppSettings.searchTarget == scope.id,
-                        )
-                    },
-                    onSelect = onTargetScope,
-                )
-            }
-        }
-        SearchFilterSectionHeader(
-            title = t(R.string.time_range),
-            summary = periodLabel(AppSettings.searchPeriod),
-        )
-        SearchFilterOptionGroup(
-            options = SEARCH_PERIOD_OPTIONS.map { period ->
-                SearchFilterOption(
-                    value = period,
-                    label = periodLabel(period),
-                    selected = AppSettings.searchPeriod == period,
-                )
-            },
-            onSelect = onPeriod,
-        )
     }
 }
 
@@ -283,6 +297,45 @@ private data class SearchFilterOption(
     val selected: Boolean,
 )
 
+/** 普通可点击行让纵向滚动接管拖动，避免手指抬起时误触父菜单的滑选。 */
+@Composable
+private fun SearchFilterRow(
+    text: String,
+    onClick: () -> Unit,
+    summary: String? = null,
+    selected: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    val colors = NexioTheme.colorScheme
+    val action = if (icon == null) {
+        Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick)
+    } else {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .then(action)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.invoke()
+        Column(Modifier.weight(1f)) {
+            NexioText(
+                text = text,
+                color = if (selected) colors.primary else colors.onSurface,
+                style = NexioTheme.textStyles.body2,
+            )
+            if (summary != null) {
+                NexioText(text = summary, color = colors.onSurfaceVariant, style = NexioTheme.textStyles.footnote2)
+            }
+        }
+        if (selected) {
+            Icon(NexioIcons.Basic.Check, null, Modifier.size(18.dp), tint = colors.primary)
+        }
+    }
+}
+
 @Composable
 private fun SearchFilterExpandableHeader(
     title: String,
@@ -290,7 +343,7 @@ private fun SearchFilterExpandableHeader(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
-    MorphDropdownMenuItem(
+    SearchFilterRow(
         text = title,
         summary = summary,
         icon = {
