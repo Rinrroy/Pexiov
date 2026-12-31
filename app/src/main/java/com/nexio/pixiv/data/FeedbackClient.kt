@@ -145,13 +145,12 @@ data class RoadmapPage(
  * 应用内反馈的数据层：HTTP 走 [AppHttp]，接口与 VPS 上的 `/opt/pexiov-feedback/server.py` 对应。
  *
  * 身份是匿名 device_id（本机随机 UUID）+ 自填邮箱；设备与系统信息由客户端自动附带，用户不用填。
- * 地址走 pexiov.top（Cloudflare 隧道转发到后端，不暴露 VPS IP），
- * 因为 pexiov.cc.cd 走 Cloudflare 在国内网络会被间歇重置。
+ * 地址走 pexiov.com（Cloudflare 隧道转发到后端，不暴露 VPS IP）。
  */
 object FeedbackClient {
 
-    /** 反馈接口根地址：https://pexiov.top 经 Cloudflare 隧道 → 后端 8011。 */
-    internal const val BASE_URL = "https://pexiov.top/api/feedback"
+    /** 反馈接口根地址：https://pexiov.com 经 Cloudflare 隧道 → 后端 8011。 */
+    internal const val BASE_URL = "https://pexiov.com/api/feedback"
 
     /** 与服务端 `MAX_*` 保持一致。 */
     const val MAX_TITLE_LENGTH = 80

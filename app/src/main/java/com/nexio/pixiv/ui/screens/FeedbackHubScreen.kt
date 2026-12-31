@@ -78,8 +78,8 @@ internal fun FeedbackHubScreen(
                     t(R.string.official_site),
                     PexiovIcons.Network,
                     RowPosition.Middle,
-                    { uriHandler.openUri("https://pexiov.top/") },
-                    detail = "pexiov.top",
+                    { uriHandler.openUri("https://pexiov.com/") },
+                    detail = "pexiov.com",
                     iconTint = icons.blue,
                 )
                 SettingsLink(
