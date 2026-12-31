@@ -128,13 +128,14 @@ fun UserScreen(
 
     val shownIllusts = if (muted) emptyList() else rememberVisibleWorks(viewModel.illustFeed.items)
     val shownManga = if (muted) emptyList() else rememberVisibleWorks(viewModel.mangaFeed.items)
-    val shownNovels = if (muted) emptyList() else rememberUnmutedNovels(viewModel.novelFeed.items, userId)
+    val shownNovels = if (muted) emptyList() else rememberVisibleNovels(viewModel.novelFeed.items, userId)
     val shownBookmarkIllusts = rememberVisibleWorks(viewModel.bookmarkIllustFeed.items)
     val shownBookmarkNovels = remember(
         viewModel.bookmarkNovelFeed.items,
         MuteStore.version,
         AppSettings.r18Enabled,
         AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
         AppSettings.showAi,
     ) {
         ContentFilter.visibleNovels(viewModel.bookmarkNovelFeed.items)

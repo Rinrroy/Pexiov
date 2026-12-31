@@ -134,9 +134,21 @@ internal fun RankingScreen(
     OnPageVisibility(onHidden = { if (selection.editing) selection.exit() })
     BackHandler(enabled = selection.editing) { selection.exit() }
     // 整页被过滤时讲清楚是哪一项设置挡的（R-18 / R-18G / AI / 屏蔽规则），光说「被当前设置过滤」看不出来。
-    val filteredHint = remember(rawItems, MuteStore.version, AppSettings.r18Enabled, AppSettings.r18gEnabled, AppSettings.showAi) {
+    val filteredHint = remember(
+        rawItems,
+        MuteStore.version,
+        AppSettings.r18Enabled,
+        AppSettings.r18gEnabled,
+        AppSettings.r18Scope,
+        AppSettings.showAi,
+    ) {
+        val scope = com.nexio.pixiv.data.R18Scope.fromId(AppSettings.r18Scope)
         when {
             shown.isNotEmpty() || rawItems.isEmpty() -> null
+            scope == com.nexio.pixiv.data.R18Scope.SAFE_ONLY && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
+                R.string.filtered_r18_safe_only
+            scope == com.nexio.pixiv.data.R18Scope.R18_ONLY && rawItems.any { ContentFilter.ratingOf(it) == 0 } ->
+                R.string.filtered_r18_only
             !AppSettings.r18Enabled && rawItems.any { ContentFilter.ratingOf(it) >= 1 } ->
                 R.string.filtered_r18
             !AppSettings.r18gEnabled && rawItems.any { ContentFilter.ratingOf(it) >= 2 } ->

@@ -171,7 +171,7 @@ internal fun RankingTitleAction(viewModel: RankingViewModel, modifier: Modifier,
 @Composable
 internal fun RankingSheets(viewModel: RankingViewModel, panel: RankingPanel?, backdrop: GlassBackdrop, close: () -> Unit) {
     val board = viewModel.featured
-    val adult = AuthManager.isLoggedIn && AppSettings.r18Enabled
+    val adult = AuthManager.isLoggedIn && com.nexio.pixiv.data.ContentFilter.r18Wanted()
     LaunchedEffect(adult, board, viewModel.mode) {
         if (!adult && board == null && viewModel.mode.r18) viewModel.selectMode(RankingMode.DAILY)
     }

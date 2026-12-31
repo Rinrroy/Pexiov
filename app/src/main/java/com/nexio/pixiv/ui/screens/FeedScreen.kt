@@ -195,7 +195,7 @@ internal fun FeedScreen(
         val failure = viewModel.failedOffset
         val next = page?.nextOffset
         // 关注者 · 小说：和推荐 / 好P友 / 最新 的小说过滤口径一致（只按屏蔽过滤）
-        val followNovels = rememberUnmutedNovels(viewModel.followNovels)
+        val followNovels = rememberVisibleNovels(viewModel.followNovels)
 
         // ── 追更列表 ──────────────────────────────────────────
         val shelfOwner = SeriesApi.owner
@@ -223,7 +223,7 @@ internal fun FeedScreen(
         }
         val mypixivSub = viewModel.mypixivTab
         val mypixivWorks = rememberVisibleWorks(viewModel.mypixivWorks, mypixivSub)
-        val mypixivNovels = rememberUnmutedNovels(viewModel.mypixivNovels)
+        val mypixivNovels = rememberVisibleNovels(viewModel.mypixivNovels)
         val mypixivLoading = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoading else viewModel.mypixivNovelsLoading
         val mypixivLoadingMore = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksLoadingMore else viewModel.mypixivNovelsLoadingMore
         val mypixivEnd = if (mypixivSub != WorkKind.NOVEL) viewModel.mypixivWorksEnd else viewModel.mypixivNovelsEnd
@@ -231,7 +231,7 @@ internal fun FeedScreen(
 
         val newSub = viewModel.newTab
         val newWorks = rememberVisibleWorks(viewModel.newWorks, newSub)
-        val newNovels = rememberUnmutedNovels(viewModel.newNovels)
+        val newNovels = rememberVisibleNovels(viewModel.newNovels)
 
         // 触底续页：列表 / 瀑布流各看各的可见范围（关注者走尾部自动加载，不在这里触发）
         LaunchedEffect(listState, tab, sub) {

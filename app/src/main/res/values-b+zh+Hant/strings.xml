@@ -511,6 +511,8 @@
     <string name="open_settings">前往設定</string>
     <string name="filtered_r18">本頁作品含 R-18，需要在設定裡開啟「R-18 作品」才會顯示</string>
     <string name="filtered_r18g">本頁作品屬於 R-18G，需要再開啟「R-18G 作品」才會顯示</string>
+    <string name="filtered_r18_safe_only">目前「R-18 限制」為「僅安全」，要看到 R-18 作品請到設定改成「全部」</string>
+    <string name="filtered_r18_only">目前「R-18 限制」為「僅 R-18」，要看到全年齡作品請到設定改成「全部」</string>
     <string name="filtered_ai">本頁作品都是 AI 作品，開啟「顯示 AI 作品」才會顯示</string>
     <string name="filtered_muted">本頁作品被遮蔽規則隱藏了，可以去「遮蔽管理」裡看看</string>
     <string name="manga_translation">漫畫翻譯</string>

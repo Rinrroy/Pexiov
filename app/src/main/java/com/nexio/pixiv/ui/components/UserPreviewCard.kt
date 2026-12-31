@@ -18,6 +18,7 @@ import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.UserPreviewThumb
 
 /**
@@ -35,13 +36,14 @@ fun UserPreviewCard(
     isFollowed: Boolean? = null,
     onClick: () -> Unit,
 ) {
-    // 预览图也按 R-18 / R-18G 开关过滤，和作品列表一个规矩
+    // 预览图也按 R-18 / R-18G 开关与全局「R-18 限制」口径过滤，和作品列表一个规矩
     val r18 = AppSettings.r18Enabled
     val r18g = AppSettings.r18gEnabled
-    val shown = remember(previews, r18, r18g) {
+    val r18Scope = AppSettings.r18Scope
+    val shown = remember(previews, r18, r18g, r18Scope) {
         previews
             .filter { it.url.isNotBlank() }
-            .filter { it.rating < 1 || (r18 && (it.rating < 2 || r18g)) }
+            .filter { ContentFilter.ratingAllowed(it.rating) }
             .map { it.url }
             .take(3)
     }

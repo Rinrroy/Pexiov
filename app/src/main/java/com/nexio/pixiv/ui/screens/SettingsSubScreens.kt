@@ -322,6 +322,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         recordKey = listOf(
             AppSettings.r18Enabled,
             AppSettings.r18gEnabled,
+            AppSettings.r18Scope,
             AppSettings.showAi,
             AppSettings.masterImage,
             AppSettings.detailDefaultExpanded,
@@ -357,6 +358,23 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 title = t(R.string.r_18g_works),
                 summary = t(R.string.one_level_above_r_18),
                 enabled = AuthManager.isLoggedIn && AppSettings.r18Enabled,
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            OptionDropdownMenu(
+                entries = listOf(
+                    DropdownEntry(
+                        items = com.nexio.pixiv.data.R18Scope.entries.map { scope ->
+                            DropdownItem(
+                                text = scope.label(),
+                                selected = AppSettings.r18Scope == scope.id,
+                                onClick = { AppSettings.updateR18Scope(scope.id) },
+                            )
+                        },
+                    ),
+                ),
+                title = t(R.string.r18_restriction),
+                renderInRootScaffold = false,
+                liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(

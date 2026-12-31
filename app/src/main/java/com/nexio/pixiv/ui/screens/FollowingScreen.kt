@@ -214,6 +214,7 @@ private fun FollowingCard(author: FollowedAuthor, onOpenUser: (Long) -> Unit, on
         MuteStore.version,
         com.nexio.pixiv.data.AppSettings.r18Enabled,
         com.nexio.pixiv.data.AppSettings.r18gEnabled,
+        com.nexio.pixiv.data.AppSettings.r18Scope,
         com.nexio.pixiv.data.AppSettings.showAi,
     ) {
         ContentFilter.visible(author.works).take(3)

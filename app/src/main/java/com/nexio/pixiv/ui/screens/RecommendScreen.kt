@@ -138,7 +138,7 @@ fun RecommendScreen(
         1 -> rememberVisibleWorks(viewModel.mangaItems)
         else -> emptyList()
     }
-    val shownNovels = if (tab == 2) rememberUnmutedNovels(viewModel.novels) else emptyList()
+    val shownNovels = if (tab == 2) rememberVisibleNovels(viewModel.novels) else emptyList()
     val loading = when (tab) {
         0 -> viewModel.loading
         1 -> viewModel.mangaLoading

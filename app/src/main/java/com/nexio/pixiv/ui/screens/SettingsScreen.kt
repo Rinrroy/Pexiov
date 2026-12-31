@@ -175,7 +175,7 @@ internal fun SettingsScreen(
             val previews = if (works.isEmpty()) {
                 // 仅预览本机页的全年龄作品，不读取私密收藏或浏览记录。
                 val local = favorites.items
-                remember(local, MuteStore.version, AppSettings.showAi) {
+                remember(local, MuteStore.version, AppSettings.showAi, AppSettings.r18Scope) {
                     local.asSequence()
                         .filter { ContentFilter.ratingOf(it) == 0 && ContentFilter.visible(it) }
                         .take(8)
