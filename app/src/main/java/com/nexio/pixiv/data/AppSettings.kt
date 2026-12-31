@@ -134,6 +134,12 @@ object AppSettings {
     var showAi by mutableStateOf(true)
     /** 点按收藏按钮的快捷动作：见 [BookmarkQuick]。长按仍进编辑弹层。 */
     var bookmarkQuickAction by mutableIntStateOf(BookmarkQuick.DEFAULT)
+    /** 轻点爱心设为公开 / 私密时只同步账号收藏，不写入本地喜欢。 */
+    var bookmarkSkipLocal by mutableStateOf(false)
+        private set
+    /** 「我的喜欢」隐藏「本地」页签，只留公开 / 私密。 */
+    var favoritesHideLocal by mutableStateOf(false)
+        private set
     /** 详情页底栏长按收藏格是否打开标签编辑弹层；关掉后底栏长按无动作（点赞格本无长按）。 */
     var longPressBookmark by mutableStateOf(true)
         private set
@@ -141,6 +147,16 @@ object AppSettings {
     fun updateLongPressBookmark(value: Boolean) {
         longPressBookmark = value
         persistBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, value)
+    }
+
+    fun updateBookmarkSkipLocal(value: Boolean) {
+        bookmarkSkipLocal = value
+        persistBoolean(PrefsKeys.BOOKMARK_SKIP_LOCAL, value)
+    }
+
+    fun updateFavoritesHideLocal(value: Boolean) {
+        favoritesHideLocal = value
+        persistBoolean(PrefsKeys.FAVORITES_HIDE_LOCAL, value)
     }
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableIntStateOf(2)
@@ -319,6 +335,8 @@ object AppSettings {
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
         detailCommentsCollapsed = prefs.getBoolean(PrefsKeys.DETAIL_COMMENTS_COLLAPSED, false)
         longPressBookmark = prefs.getBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, true)
+        bookmarkSkipLocal = prefs.getBoolean(PrefsKeys.BOOKMARK_SKIP_LOCAL, false)
+        favoritesHideLocal = prefs.getBoolean(PrefsKeys.FAVORITES_HIDE_LOCAL, false)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()

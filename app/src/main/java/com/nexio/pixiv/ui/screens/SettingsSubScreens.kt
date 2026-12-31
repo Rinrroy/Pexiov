@@ -328,6 +328,8 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.detailDefaultExpanded,
             AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
+            AppSettings.bookmarkSkipLocal,
+            AppSettings.favoritesHideLocal,
             AppSettings.longPressBookmark,
             AppSettings.readMode,
             NovelReaderSettings.style.pageAnimation,
@@ -488,6 +490,20 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.bookmarkSkipLocal,
+                onCheckedChange = { AppSettings.updateBookmarkSkipLocal(it) },
+                title = t(R.string.bookmark_skip_local),
+                summary = t(R.string.bookmark_skip_local_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.favoritesHideLocal,
+                onCheckedChange = { AppSettings.updateFavoritesHideLocal(it) },
+                title = t(R.string.favorites_hide_local),
+                summary = t(R.string.favorites_hide_local_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
                 checked = AppSettings.longPressBookmark,
