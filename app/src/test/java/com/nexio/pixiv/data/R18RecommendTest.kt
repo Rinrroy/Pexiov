@@ -33,6 +33,42 @@ class R18RecommendTest {
     }
 
     @Test
+    fun top_illust_falls_back_to_ranking_when_recommend_is_empty() {
+        val body = """
+            {"error":false,"body":{"page":{
+              "recommend":{"ids":[],"details":[]},
+              "recommendByTag":[],
+              "ranking":{"date":"20261230","items":[{"rank":"1","id":"201"},{"rank":"2","id":"202"},{"rank":"3","id":"203"}]}
+            },"thumbnails":{"illust":[
+              {"id":"201","title":"r1","illustType":0,"xRestrict":1,"url":"https://i/201.jpg","tags":["R-18"],
+               "userId":"11","userName":"ua","width":100,"height":200,"pageCount":1,"createDate":"","aiType":1},
+              {"id":"202","title":"r2","illustType":1,"xRestrict":1,"url":"https://i/202.jpg","tags":[],
+               "userId":"12","userName":"ub","width":300,"height":400,"pageCount":1,"createDate":"","aiType":1}
+            ]}}}
+        """.trimIndent()
+        val out = R18Recommend.parseTopIllust(body)
+        assertEquals(listOf(201L, 202L), out.map { it.id })
+        assertEquals(1, out.first().xRestrict)
+        assertEquals(1, out.first().rank)
+    }
+
+    @Test
+    fun top_illust_keeps_recommend_order_then_ranking_without_duplicates() {
+        val body = """
+            {"error":false,"body":{"page":{
+              "recommend":{"ids":["101"],"details":{}},
+              "recommendByTag":[{"tag":"tag","ids":["101","102"],"details":{}}],
+              "ranking":{"items":[{"rank":"1","id":"102"},{"rank":"2","id":"103"}]}
+            },"thumbnails":{"illust":[
+              {"id":"101","title":"a","illustType":0,"xRestrict":1,"url":"u1","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1},
+              {"id":"102","title":"b","illustType":0,"xRestrict":1,"url":"u2","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1},
+              {"id":"103","title":"c","illustType":0,"xRestrict":1,"url":"u3","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1}
+            ]}}}
+        """.trimIndent()
+        assertEquals(listOf(101L, 102L, 103L), R18Recommend.parseTopIllust(body).map { it.id })
+    }
+
+    @Test
     fun top_manga_uses_ranking_ids() {
         val body = """
             {"error":false,"body":{"page":{"recommend":{"ids":[]},
