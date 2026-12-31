@@ -1331,10 +1331,56 @@ class PixivRepository(
         }
     }
 
+    private fun webLangCode(): String = when {
+        I18n.locale.language == "ja" -> "ja"
+        I18n.locale.language == "zh" && I18n.locale.country in setOf("TW", "HK", "MO") -> "zh_tw"
+        I18n.locale.language == "zh" -> "zh"
+        else -> "en"
+    }
+
     /** 画师主页资料（网页，未登录可用）。 */
     suspend fun userProfile(userId: Long): UserProfile? = withContext(Dispatchers.IO) {
-        runCatching { PixivParsers.parseUserProfile(webGet(PixivUrls.userInfo(userId))) }.getOrNull()
+        runCatching {
+            UserProfileParsers.parseWebUserDetail(webGet(PixivUrls.userInfo(userId, webLangCode()), webLanguage()))
+        }.getOrNull()
     }
+
+    /**
+     * 画师主页完整资料：登录后并行拉 app-api `/v2/user/detail` 与网页 `ajax/user/{id}?full=1` 并合并；
+     * 未登录时走网页详情（含简介 / 社交外链 / 个人资料 / 工作环境 / 封面图）。
+     */
+    suspend fun userProfileDetail(userId: Long): UserProfile? = coroutineScope {
+        val appDeferred = if (AuthManager.isLoggedIn) {
+            async(Dispatchers.IO) {
+                runCatching { UserProfileParsers.parseAppUserDetail(appPage(PixivUrls.appUserDetail(userId))) }.getOrNull()
+            }
+        } else {
+            null
+        }
+        val webDeferred = async(Dispatchers.IO) { userProfile(userId) }
+        UserProfile.merge(appDeferred?.await(), webDeferred.await())
+    }
+
+    /** 画师主页网页目录索引（插画 / 漫画 / 小说 ID 及漫画 / 小说系列，未登录可用）。 */
+    suspend fun userProfileCatalog(userId: Long): UserProfileCatalog? = withContext(Dispatchers.IO) {
+        runCatching {
+            UserProfileParsers.parseProfileCatalog(webGet(PixivUrls.userWorkIds(userId), webLanguage()))
+        }.getOrNull()
+    }
+
+    /** 按 id 批量水合作者的插画或漫画（网页，未登录可用，按传入 id 顺序返回）。 */
+    suspend fun userWebWorks(userId: Long, ids: List<Long>, workCategory: String = "illustManga"): List<Illust> =
+        withContext(Dispatchers.IO) {
+            if (ids.isEmpty()) return@withContext emptyList()
+            val query = ids.joinToString("&") { "ids%5B%5D=$it" }
+            val byId = PixivParsers.parseUserWorks(
+                webGet(PixivUrls.userWorks(userId, query, workCategory), webLanguage()),
+                limit = ids.size,
+            ).associateBy { it.id }
+            ids.mapNotNull { id ->
+                byId[id]?.let { if (it.userId == 0L) it.copy(userId = userId) else it }
+            }
+        }
 
     /** 画师的作品总数（插画+漫画+小说，网页 profile/all，未登录可用）；拿不到返回 0。 */
     suspend fun userWorkTotal(userId: Long): Int = withContext(Dispatchers.IO) {
@@ -1344,13 +1390,60 @@ class PixivRepository(
 
     /**
      * 画师的作品列表（app-api，需登录；未登录首屏返回空）。
-     * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；不限 type，插画和漫画一起给。
+     * 返回本批 + 响应里的 `next_url`，画师主页上滑按游标续接；传 [type]（`"illust"` / `"manga"`）时仅拉对应分类。
      */
-    suspend fun userIllustsBatch(userId: Long, nextUrl: String? = null): RecommendBatch {
+    suspend fun userIllustsBatch(
+        userId: Long,
+        nextUrl: String? = null,
+        type: String? = null,
+    ): RecommendBatch {
         if (nextUrl == null && !AuthManager.isLoggedIn) return RecommendBatch(emptyList(), null)
-        val url = nextUrl?.takeIf { it.startsWith("https://app-api.pixiv.net/v1/user/illusts") }
-            ?: "https://app-api.pixiv.net/v1/user/illusts?user_id=$userId&filter=for_android"
-        return illustPage(url)
+        return illustPage(PixivUrls.userIllusts(userId, type, nextUrl))
+    }
+
+    /** 画师漫画系列列表（app-api，需登录，按游标续页）。 */
+    suspend fun userMangaSeriesBatch(userId: Long, nextUrl: String? = null): MangaSeriesBatch = withContext(Dispatchers.IO) {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return@withContext MangaSeriesBatch(emptyList(), null)
+        UserProfileParsers.parseMangaSeriesBatch(appPage(PixivUrls.userMangaSeries(userId, nextUrl)))
+    }
+
+    /** 画师小说系列列表（app-api，需登录，按游标续页）。 */
+    suspend fun userNovelSeriesBatch(userId: Long, nextUrl: String? = null): NovelSeriesBatch = withContext(Dispatchers.IO) {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return@withContext NovelSeriesBatch(emptyList(), null)
+        UserProfileParsers.parseNovelSeriesBatch(appPage(PixivUrls.userNovelSeries(userId, nextUrl)))
+    }
+
+    /** 画师公开收藏的插画 / 漫画（app-api，需登录，按游标续页）。 */
+    suspend fun userBookmarksIllustBatch(userId: Long, nextUrl: String? = null): RecommendBatch {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return RecommendBatch(emptyList(), null)
+        return illustPage(PixivUrls.userBookmarksIllust(userId, nextUrl))
+    }
+
+    /** 画师公开收藏的小说（app-api，需登录，按游标续页）。 */
+    suspend fun userBookmarksNovelBatch(userId: Long, nextUrl: String? = null): NovelBatch {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return NovelBatch(emptyList(), null)
+        return novelPage(PixivUrls.userBookmarksNovel(userId, nextUrl))
+    }
+
+    /** 画师约稿方案列表（app-api，需登录，单页返回）。 */
+    suspend fun userRequestPlans(userId: Long): List<UserRequestPlan> = withContext(Dispatchers.IO) {
+        if (!AuthManager.isLoggedIn) return@withContext emptyList()
+        UserProfileParsers.parseRequestPlans(appPage(PixivUrls.userRequestPlans(userId)))
+    }
+
+    /** 画师的公开关注 / 好P友 / 相关画师列表（app-api，需登录，按游标续页）。 */
+    suspend fun userRelationsBatch(
+        userId: Long,
+        kind: UserRelationKind,
+        nextUrl: String? = null,
+    ): UserBatch = withContext(Dispatchers.IO) {
+        if (nextUrl == null && !AuthManager.isLoggedIn) return@withContext UserBatch(emptyList(), null)
+        val url = when (kind) {
+            UserRelationKind.FOLLOWING -> PixivUrls.userFollowing(userId, nextUrl)
+            UserRelationKind.MYPIXIV -> PixivUrls.userMypixiv(userId, nextUrl)
+            UserRelationKind.RELATED -> PixivUrls.userRelated(userId, nextUrl)
+        }
+        PixivParsers.parseRecommendedUsers(appPage(url))
     }
 
     /** 画师作品首屏（只要列表的老口径，保留给不需要翻页的调用方）。 */

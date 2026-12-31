@@ -34,11 +34,12 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.FollowStatus
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.PixivRepository
 import kotlinx.coroutines.launch
 
-/** 列表已提供关注状态时直接使用，避免每个作者再查一次 follow/detail。 */
+/** 关注状态来自全局 [FollowStatus] 缓存：已查过就首帧直接显示，不必每次滑进屏幕都转圈重查。 */
 @Composable
 fun FollowButton(
     userId: Long,
@@ -51,12 +52,27 @@ fun FollowButton(
     val context = LocalContext.current
     val loggedIn = AuthManager.isLoggedIn
     val owner = AuthManager.userId
-    var following by remember(userId, owner, loggedIn, initialFollowing) {
-        mutableStateOf(if (loggedIn) initialFollowing else false)
-    }
     var busy by remember(userId, owner) { mutableStateOf(false) }
+    var unavailable by remember(userId, owner) { mutableStateOf(false) }
+    val cached = if (loggedIn) FollowStatus.cached(userId) else null
+    val following: Boolean? = when {
+        !loggedIn -> false
+        cached != null -> cached
+        initialFollowing != null -> initialFollowing
+        unavailable -> false
+        else -> null
+    }
     LaunchedEffect(userId, owner, loggedIn, initialFollowing) {
-        if (loggedIn && initialFollowing == null) following = repository.isFollowing(userId) ?: false
+        if (!loggedIn) return@LaunchedEffect
+        if (initialFollowing != null) {
+            // 列表接口已带关注状态，写进缓存给其他入口复用
+            FollowStatus.seed(userId, initialFollowing)
+        } else if (FollowStatus.cached(userId) == null) {
+            // 同一画师的并发请求由 FollowStatus 合并；失败也不写负缓存，下次还能重试
+            if (FollowStatus.resolve(userId) { repository.isFollowing(userId) } == null) {
+                unavailable = true
+            }
+        }
     }
 
     val followed = following == true
@@ -82,7 +98,8 @@ fun FollowButton(
                 val target = !followed
                 scope.launch {
                     if (repository.setFollowing(userId, target).isSuccess) {
-                        following = target
+                        FollowStatus.set(userId, target)
+                        unavailable = false
                     } else {
                         Toast.makeText(context, t(R.string.action_failed_please_try_again), Toast.LENGTH_SHORT).show()
                     }

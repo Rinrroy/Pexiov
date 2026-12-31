@@ -310,6 +310,7 @@ object AuthManager {
         premiumKnown = false
         userAvatar = ""
         info = AccountInfo()
+        FollowStatus.clear()
         // 退出登录顺手清理受限借号会话（后台 best-effort）
         PremiumBorrowManager.logoutAsync()
     }
@@ -378,6 +379,7 @@ object AuthManager {
             premiumCheckedUid = 0L
             // 新账号 / 首次登录：清掉之前（未登录或别的账号）留下的 API HTTP 缓存
             AppHttp.clearCache()
+            FollowStatus.clear()
         }
         userName = name
         userId = id
