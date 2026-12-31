@@ -8,7 +8,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -19,27 +18,28 @@ class HistoryPersistenceTest {
         val context = RuntimeEnvironment.getApplication()
         HistoryStore.init(context)
         HistoryStore.clear()
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        val prefs = context.getSharedPreferences(PrefsKeys.FILE_HISTORY, 0)
+        waitUntil { prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) == null }
 
         repeat(30) { i ->
             HistoryStore.record(HistoryKind.Artwork, "${1000 + i}", "title-$i", "cover-$i")
         }
-        val latest = HistoryStore.all().first()
-        val prefs = context.getSharedPreferences(PrefsKeys.FILE_HISTORY, 0)
-        var persisted = prefs.getString(PrefsKeys.HISTORY_ENTRIES, null)
-        repeat(100) {
-            if (persisted != null) return@repeat
-            Thread.sleep(20)
-            persisted = prefs.getString(PrefsKeys.HISTORY_ENTRIES, null)
-        }
-        assertEquals(HistoryRecords.encode(HistoryStore.all()), persisted)
-        assertEquals(latest.title, HistoryRecords.decode(checkNotNull(persisted)).first().title)
+        val expected = HistoryRecords.encode(HistoryStore.all())
+        waitUntil { prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) == expected }
+        val persisted = checkNotNull(prefs.getString(PrefsKeys.HISTORY_ENTRIES, null))
+        assertEquals(expected, persisted)
+        assertEquals("title-29", HistoryRecords.decode(persisted).first().title)
 
         HistoryStore.clear()
-        repeat(100) {
-            if (prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) == null) return@repeat
+        waitUntil { prefs.getString(PrefsKeys.HISTORY_ENTRIES, null) == null }
+        assertNull(prefs.getString(PrefsKeys.HISTORY_ENTRIES, null))
+    }
+
+    private fun waitUntil(condition: () -> Boolean) {
+        repeat(200) {
+            if (condition()) return
             Thread.sleep(20)
         }
-        assertNull(prefs.getString(PrefsKeys.HISTORY_ENTRIES, null))
+        org.junit.Assert.assertTrue(condition())
     }
 }
