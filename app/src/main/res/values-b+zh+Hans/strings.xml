@@ -20,6 +20,8 @@
     <string name="retry_sync">重试同步</string>
     <string name="syncing">同步中…</string>
     <string name="bookmark_edit_hint">选择公开或私密，编辑收藏标签</string>
+    <string name="long_press_bookmark">长按编辑收藏标签</string>
+    <string name="long_press_bookmark_summary">关闭后，详情页底栏长按收藏按钮无动作，轻点收藏与点赞互不牵连</string>
     <string name="feed">动态</string>
     <string name="start_page">默认启动页</string>
     <string name="setup_guide">使用引导</string>
@@ -1277,7 +1279,7 @@
     <string name="developers_subtitle">感谢每一位为 Pexiov 付出过的成员</string>
     <string name="developer_role_ui_design">UI 设计</string>
     <string name="developer_role_standards_tests">规范与测试</string>
-    <string name="developer_role_performance">性能优化</string>
+    <string name="developer_role_performance">性能优化并写一点点功能</string>
     <string name="feed_kind_order">关注者分类顺序</string>
     <string name="feed_kind_order_default">插画 · 漫画 · 小说</string>
     <string name="feed_kind_order_novel_first">小说 · 插画 · 漫画</string>
@@ -1381,4 +1383,6 @@
     <string name="user_profile_banner_preview">封面图</string>
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">这位画师还没有写简介</string>
+    <string name="open_image">Open</string>
 </resources>
+

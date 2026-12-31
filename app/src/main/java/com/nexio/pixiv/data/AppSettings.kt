@@ -134,6 +134,14 @@ object AppSettings {
     var showAi by mutableStateOf(true)
     /** 点按收藏按钮的快捷动作：见 [BookmarkQuick]。长按仍进编辑弹层。 */
     var bookmarkQuickAction by mutableIntStateOf(BookmarkQuick.DEFAULT)
+    /** 详情页底栏长按收藏格是否打开标签编辑弹层；关掉后底栏长按无动作（点赞格本无长按）。 */
+    var longPressBookmark by mutableStateOf(true)
+        private set
+
+    fun updateLongPressBookmark(value: Boolean) {
+        longPressBookmark = value
+        persistBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, value)
+    }
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableIntStateOf(2)
     /** 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。 */
@@ -307,6 +315,7 @@ object AppSettings {
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
         detailDefaultExpanded = prefs.getBoolean(PrefsKeys.DETAIL_DEFAULT_EXPANDED, false)
         detailCommentsCollapsed = prefs.getBoolean(PrefsKeys.DETAIL_COMMENTS_COLLAPSED, false)
+        longPressBookmark = prefs.getBoolean(PrefsKeys.LONG_PRESS_BOOKMARK, true)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()

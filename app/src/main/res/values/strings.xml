@@ -25,6 +25,8 @@
     <string name="retry_sync">Retry sync</string>
     <string name="syncing">Syncing…</string>
     <string name="bookmark_edit_hint">Choose visibility and edit bookmark tags</string>
+    <string name="long_press_bookmark">Long-press to edit tags</string>
+    <string name="long_press_bookmark_summary">When off, long-pressing the bookmark button does nothing; tap and long-press no longer affect each other</string>
     <string name="feed">Feed</string>
     <string name="start_page">Start page</string>
     <string name="setup_guide">Setup guide</string>
@@ -1303,7 +1305,7 @@
     <string name="developers_subtitle">Everyone who helped make Pexiov better</string>
     <string name="developer_role_ui_design">UI design</string>
     <string name="developer_role_standards_tests">Standards and testing</string>
-    <string name="developer_role_performance">Performance optimization</string>
+    <string name="developer_role_performance">Performance optimization and a little bit of features</string>
     <string name="feed_kind_order">Following category order</string>
     <string name="feed_kind_order_default">Illustration · Manga · Novel</string>
     <string name="feed_kind_order_novel_first">Novel · Illustration · Manga</string>
@@ -1409,4 +1411,6 @@
     <string name="user_profile_banner_preview">Header image</string>
     <string name="user_profile_workspace_photo">Workspace photo</string>
     <string name="user_profile_no_bio">No bio yet</string>
+    <string name="open_image">Open</string>
 </resources>
+

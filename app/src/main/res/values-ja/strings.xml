@@ -20,6 +20,8 @@
     <string name="retry_sync">同期を再試行</string>
     <string name="syncing">同期中…</string>
     <string name="bookmark_edit_hint">公開範囲とブックマークタグを編集</string>
+    <string name="long_press_bookmark">長押しでタグを編集</string>
+    <string name="long_press_bookmark_summary">オフにすると、詳細画面の下部バーで長押ししても何もしません。タップと長押しが互いに影響しないようにします</string>
     <string name="feed">新着</string>
     <string name="start_page">起動時のページ</string>
     <string name="setup_guide">初期設定ガイド</string>
@@ -1277,7 +1279,7 @@
     <string name="developers_subtitle">Pexiov を支えてくれたみなさん</string>
     <string name="developer_role_ui_design">UI デザイン</string>
     <string name="developer_role_standards_tests">規約とテスト</string>
-    <string name="developer_role_performance">パフォーマンス最適化</string>
+    <string name="developer_role_performance">パフォーマンス最適化と少しだけ機能</string>
     <string name="feed_kind_order">フォロー中の分類順</string>
     <string name="feed_kind_order_default">イラスト · 漫画 · 小説</string>
     <string name="feed_kind_order_novel_first">小説 · イラスト · 漫画</string>
@@ -1381,4 +1383,6 @@
     <string name="user_profile_banner_preview">ヘッダー画像</string>
     <string name="user_profile_workspace_photo">作業環境の写真</string>
     <string name="user_profile_no_bio">自己紹介はまだありません</string>
+    <string name="open_image">Open</string>
 </resources>
+

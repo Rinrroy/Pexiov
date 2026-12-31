@@ -103,6 +103,9 @@ object PrefsKeys {
     const val GRID_ROW_SCALE = "grid_row_scale"
     /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */
     const val FEED_COLUMNS = "feed_columns"
+
+    /** 详情页底栏长按收藏格是否打开标签编辑弹层；关掉后底栏长按无动作。 */
+    const val LONG_PRESS_BOOKMARK = "long_press_bookmark"
     /** 动态页是否显示「好P友」标签。 */
     const val FEED_SHOW_USERS = "feed_show_users"
     /** 动态页是否显示「最新」标签。 */

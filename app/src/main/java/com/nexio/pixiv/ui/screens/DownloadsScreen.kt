@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +58,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
     }
     val saved = remember(pages) { pages.count { it.saved } }
     val failed = remember(pages) { pages.count { it.failure != null } }
+    val uriHandler = LocalUriHandler.current
     val pending = pages.size - saved - failed
     NexioSubPage(title = t(R.string.download_queue), onBack = onBack, recordKey = state) { behavior, _, _ ->
         LazyColumn(
@@ -148,6 +150,7 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadProgress?) {
+    val uriHandler = LocalUriHandler.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,6 +189,15 @@ private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadP
         }
         if (page.failure != null) {
             RetryButton(onClick = { DownloadQueue.retry(page.key) })
+        } else if (page.galleryUri != null) {
+            Icon(
+                imageVector = PexiovIcons.Links,
+                contentDescription = t(R.string.open_image),
+                tint = NexioTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                modifier = Modifier.size(40.dp).continuousClip(14.dp)
+                    .clickable(role = Role.Button) { uriHandler.openUri(page.galleryUri) }
+                    .padding(10.dp),
+            )
         }
         Icon(
             imageVector = PexiovIcons.Close,

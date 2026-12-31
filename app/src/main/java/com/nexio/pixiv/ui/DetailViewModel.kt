@@ -164,12 +164,8 @@ internal class DetailViewModel(
         relatedFailed = false
         relatedLoading = true
         relatedJob = viewModelScope.launch {
-            // 偶发失败（限流、断网）先自动再试一次，免得一进详情「相关推荐」整块被静默吞掉
-            var batch = fetchRelated(initial.id)
-            if (batch == null) {
-                delay(600)
-                batch = fetchRelated(initial.id)
-            }
+            // 偶发失败（限流、断网）按指数退避自动重试，最多 3 次：600 / 1200 / 2400 ms
+            var batch = fetchRelatedWithBackoff(initial.id, null)
             relatedLoading = false
             if (batch == null) {
                 relatedFailed = true
@@ -179,6 +175,22 @@ internal class DetailViewModel(
             relatedNextUrl = batch.nextUrl
             relatedEndReached = batch.nextUrl == null
         }
+    }
+
+    /**
+     * 首屏相关推荐拉取：最多 3 次，失败后按 600 / 1200 / 2400 ms 指数退避再试，
+     * 仍失败返回 null。限流/瞬时断网通常在前两次内恢复，避免整块被静默吞掉。
+     */
+    private suspend fun fetchRelatedWithBackoff(id: Long, cursor: String?): RecommendBatch? {
+        var result = fetchRelated(id, cursor)
+        if (result != null) return result
+        var backoffMs = 600L
+        repeat(2) {
+            delay(backoffMs)
+            backoffMs *= 2
+            result = fetchRelated(id, cursor) ?: return result
+        }
+        return result
     }
 
     /** 相关推荐请求：失败（网络异常 / 非 2xx）返回 null；协程取消照常向上抛。 */
@@ -197,7 +209,7 @@ internal class DetailViewModel(
         relatedFailed = false
         relatedLoadingMore = true
         relatedJob = viewModelScope.launch {
-            val batch = fetchRelated(initial.id, cursor)
+            val batch = fetchRelatedMoreWithRetry(initial.id, cursor)
             if (batch != null && batch.items.isNotEmpty()) {
                 val seen = recommendations.mapTo(HashSet()) { it.id }
                 recommendations = recommendations + batch.items.filter { seen.add(it.id) }
@@ -209,6 +221,17 @@ internal class DetailViewModel(
             }
             relatedLoadingMore = false
         }
+    }
+
+    /**
+     * 翻页拉取相关推荐：失败先自动重试一次（退避 600ms），仍失败返回 null。
+     * 首屏走 [fetchRelatedWithBackoff]（3 次），翻页只加一次自动重试以免滚动时长时间卡住。
+     */
+    private suspend fun fetchRelatedMoreWithRetry(id: Long, cursor: String?): RecommendBatch? {
+        val first = fetchRelated(id, cursor)
+        if (first != null) return first
+        delay(600)
+        return fetchRelated(id, cursor)
     }
 
     private fun loadOtherWorks(authorId: Long) {
