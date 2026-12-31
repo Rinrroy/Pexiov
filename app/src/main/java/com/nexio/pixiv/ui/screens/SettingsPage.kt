@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
@@ -23,7 +22,6 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.NexioSubPage
 import com.nexio.pixiv.ui.components.SettingsGroup
-import com.nexio.pixiv.widget.XiaomiWidgetPinning
 
 /** 「我的」和「设置」共用入口图标色，独立于正文和控件的主题色。 */
 internal class SettingsIconColors private constructor(dark: Boolean) {
@@ -59,7 +57,7 @@ fun SettingsPage(
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val xiaomiPhone = XiaomiWidgetPinning.isMiuiLauncher(LocalContext.current)
+    val miuiLauncher = rememberIsMiuiLauncher()
     NexioSubPage(title = t(R.string.settings), onBack = onBack, modifier = modifier) { behavior, _, _ ->
         PreferenceBody(behavior, bottomPadding = 60.dp) {
             val icons = SettingsIconColors.current
@@ -81,7 +79,7 @@ fun SettingsPage(
                     t(AppSettings.startTab.label),
                     iconTint = tint,
                 )
-                if (xiaomiPhone) {
+                if (miuiLauncher) {
                     SettingsLink(
                         t(R.string.xiaomi_widgets),
                         PexiovIcons.Widgets,

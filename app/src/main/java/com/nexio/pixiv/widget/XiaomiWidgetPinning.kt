@@ -87,7 +87,15 @@ internal object XiaomiWidgetPinning {
     private const val PIN_TIMEOUT_MS = 60_000L
     private const val SEPARATOR = "|"
 
+    /** 添加入口跟随当前默认桌面。没有选定默认桌面时走标准 Android 路径。 */
     fun isMiuiLauncher(context: Context): Boolean = runCatching {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        context.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName == MIUI_HOME
+    }.getOrDefault(false)
+
+    /** 切换默认桌面时仍保留已安装的小米桌面的组件，避免禁用旧实例。 */
+    private fun hasMiuiHome(context: Context): Boolean = runCatching {
         context.packageManager.getPackageInfo(MIUI_HOME, 0)
         true
     }.getOrDefault(false)
@@ -202,7 +210,7 @@ internal object XiaomiWidgetPinning {
      */
     fun syncDeviceWidgets(context: Context) {
         val app = context.applicationContext
-        val xiaomi = isMiuiLauncher(app)
+        val xiaomi = hasMiuiHome(app)
         val pm = app.packageManager
         val target = if (xiaomi) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED

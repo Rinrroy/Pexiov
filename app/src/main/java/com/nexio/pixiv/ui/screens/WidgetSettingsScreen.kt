@@ -3,7 +3,6 @@ package com.nexio.pixiv.ui.screens
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Process
@@ -26,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
@@ -64,6 +65,7 @@ import com.nexio.pixiv.widget.WidgetPinReceiver
 import com.nexio.pixiv.widget.WidgetPinRoute
 import com.nexio.pixiv.widget.WidgetSnapshot
 import com.nexio.pixiv.widget.WidgetStyle
+import com.nexio.pixiv.widget.XiaomiWidgetPinning
 import com.nexio.pixiv.widget.standardPinRoute
 import com.nexio.pixiv.widget.systemPinOutcome
 import java.text.NumberFormat
@@ -86,7 +88,7 @@ internal fun WidgetSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    val miuiLauncher = remember(context) { isMiuiLauncher(context) }
+    val miuiLauncher = rememberIsMiuiLauncher()
     var snapshot by remember { mutableStateOf<WidgetSnapshot?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var autoPinDone by remember { mutableStateOf(false) }
@@ -355,11 +357,13 @@ private fun ManualAddStep(index: String, text: String) {
     }
 }
 
-/** 米系桌面（MIUI / HyperOS）检测：有 com.miui.home 就按米系桌面处理。 */
-private fun isMiuiLauncher(context: Context): Boolean = runCatching {
-    context.packageManager.getPackageInfo("com.miui.home", 0)
-    true
-}.getOrDefault(false)
+/** 从系统设置切回时重新判断，避免在页面停留期间切换默认桌面后仍走旧入口。 */
+@Composable
+internal fun rememberIsMiuiLauncher(): Boolean {
+    val context = LocalContext.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    return remember(context, lifecycleState) { XiaomiWidgetPinning.isMiuiLauncher(context) }
+}
 
 @Composable
 internal fun PreviewLabel(title: String, summary: String, modifier: Modifier = Modifier) {

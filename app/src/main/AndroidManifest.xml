@@ -17,6 +17,11 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- 判断当前默认桌面，区分使用第三方桌面的米系设备。 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- 小米桌面：查 InstallWidgetReceiver 与权限编辑页都要看得见 com.miui.home（Android 11+ 包可见性） -->
         <package android:name="com.miui.home" />
         <package android:name="com.miui.securitycenter" />
