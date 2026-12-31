@@ -25,18 +25,24 @@ internal object BioLinks {
             end = trimUnbalanced(raw, start, end)
             if (end <= start) continue
             val plain = raw.substring(start, end)
+            val url = normalizeUrl(plain) ?: continue
             if (start > cursor) out += BioSegment(raw.substring(cursor, start))
-            val display = plain
-            val url = if (plain.startsWith("http://", true) || plain.startsWith("https://", true)) {
-                plain
-            } else {
-                "https://$plain"
-            }
-            out += BioSegment(display, url)
+            out += BioSegment(plain, url)
             cursor = end
         }
         if (cursor < raw.length) out += BioSegment(raw.substring(cursor))
         return out
+    }
+
+    /** 统一小写协议头（Android Intent 匹配区分大小写），并过滤掉剥离标点后无主机的空前缀。 */
+    private fun normalizeUrl(plain: String): String? = when {
+        plain.startsWith("https://", ignoreCase = true) ->
+            plain.substring(8).takeIf { it.isNotEmpty() }?.let { "https://$it" }
+        plain.startsWith("http://", ignoreCase = true) ->
+            plain.substring(7).takeIf { it.isNotEmpty() }?.let { "http://$it" }
+        plain.startsWith("www.", ignoreCase = true) ->
+            plain.substring(4).takeIf { it.isNotEmpty() }?.let { "https://www.$it" }
+        else -> null
     }
 
     /** 末尾的 `)` 只有在链接里本身有对应的 `(` 时才保留。 */
