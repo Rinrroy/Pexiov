@@ -27,12 +27,12 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        // JitPack 缓存的 NexioUI 0.2.5 指向旧提交，固定从源库的 Maven 分支获取该版本。
+        // JitPack 缓存的 NexioUI 0.2.6 走源库的 Maven 分支获取该版本。
         exclusiveContent {
             forRepository {
                 maven("https://raw.githubusercontent.com/HaoZai000/NexioUI/maven-repo")
             }
-            filter { includeVersionByRegex("com\\.github\\.HaoZai000\\.NexioUI", "nexioui(-.*)?", "0\\.2\\.5") }
+            filter { includeVersionByRegex("com\\.github\\.HaoZai000\\.NexioUI", "nexioui(-.*)?", "0\\.2\\.6") }
         }
         mavenLocal {
             content { includeGroupByRegex("com\\.github\\.HaoZai000.*") }

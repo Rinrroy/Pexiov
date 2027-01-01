@@ -172,7 +172,7 @@ unset PEXIOV_STOREPASS
 專案透過 JitPack 引用公開版 NexioUI 和 SoftGlass。詳情頁形變改用函式庫官方形變 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` 與 `morphSourceExclusion`），預測性返回統一走 `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled`。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.2.5、SoftGlass 0.1.15、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
+- NexioUI 0.2.6、SoftGlass 0.1.16、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
 
 借號與 PixShaft 資料介面都直連上游（借號 pixshaft.com、資料 open.pixshaft.com）；開發者憑證建置時從 `local.properties` / 環境變數 `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` 注入、隨包內嵌，已與作者確認；沒有憑證的建置不借號，非會員熱度搜尋直接退回熱門預覽前 30 筆（上游按裝置 5 小時 5 次借號限流）。注意：借用共享工作階段會向 pixshaft.com 傳送你的 pixiv 帳號 UID 和搜尋關鍵詞（不屬於匿名統計），詳見應用程式內隱私權政策第五節。
 
