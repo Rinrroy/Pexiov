@@ -1,18 +1,8 @@
 package com.nexio.pixiv.data
 
 /**
- * 「只看已关注画师」的纯决策与同步分页逻辑，方便在 JVM 单测里直接验证边界。
+ * 已关注画师缓存与同步分页的纯逻辑，方便在 JVM 单测里直接验证边界。
  */
-internal fun followedIdsFor(
-    enabled: Boolean,
-    loggedIn: Boolean,
-    accountId: Long,
-    cacheOwner: Long,
-    cacheIds: Set<Long>,
-): Set<Long>? {
-    if (!enabled || !loggedIn || accountId <= 0L || cacheOwner != accountId) return null
-    return cacheIds
-}
 
 internal fun encodeFollowedIds(ids: Set<Long>): String =
     ids.asSequence().filter { it > 0L }.sorted().joinToString(",")

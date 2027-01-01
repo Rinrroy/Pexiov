@@ -567,16 +567,6 @@
     <string name="filtered_r18_only">「R-18 制限」が「R-18 のみ」になっています。全年齢作品を見るには設定で「すべて」に変更してください</string>
     <string name="filtered_ai">このページの作品はすべて AI 作品です。表示するには「AI 作品を表示」をオンにしてください。</string>
     <string name="filtered_muted">このページの作品はミュート設定で非表示になっています。「ミュート管理」を確認してください。</string>
-    <string name="followed_only_filter">フォロー中の作家のみ</string>
-    <string name="followed_only_summary">オンにするとフォロー中の作家の作品だけを表示します</string>
-    <string name="followed_only_summary_count">フォロー中の %1$d 人の作家の作品を表示中</string>
-    <string name="followed_only_login_hint">ログインすると利用できます</string>
-    <string name="followed_only_syncing">フォロー中の作家を同期中…</string>
-    <string name="followed_only_sync_failed">フォロー中の作家を同期できませんでした。再試行してください</string>
-    <string name="followed_only_sync_failed_cached">同期に失敗しました。前回の %1$d 人の作家で表示しています</string>
-    <string name="followed_only_empty_hint">まだフォロー中の作家がいません</string>
-    <string name="followed_only_no_matches">この一覧にフォロー中の作家の作品はありません</string>
-    <string name="followed_only_retry">再試行</string>
     <string name="manga_translation">漫画翻訳</string>
     <string name="this_ugoira_already_downloads">このうごイラはすでにダウンロードにあります</string>
     <string name="animated_gif">うごイラ GIF</string>
