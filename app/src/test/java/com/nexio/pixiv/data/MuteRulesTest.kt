@@ -34,6 +34,44 @@ class MuteRulesTest {
     }
 
     @Test
+    fun wildcardTagsMatchPrefixSuffixAndInnerSubstrings() {
+        val rules = MuteRules()
+            .update(MuteEntry.tag("腐向け*")!!, true)
+            .update(MuteEntry.tag("腐*")!!, true)
+            .update(MuteEntry.tag("*腐*")!!, true)
+            .update(MuteEntry.tag("*BL")!!, true)
+            .update(MuteEntry.tag("BL*")!!, true)
+        // 前后缀通配
+        assertTrue(rules.hiddenTag("腐向け"))
+        assertTrue(rules.hiddenTag("腐向けhsr"))
+        assertTrue(rules.hiddenTag("腐向け1000users入り"))
+        assertTrue(rules.hiddenTag("腐術廻戦"))
+        // 含「腐」的中间子串也命中（哪怕不在词首）
+        assertTrue(rules.hiddenTag("朝腐"))
+        assertTrue(rules.hiddenTag("あんさん腐るスターズ!"))
+        assertTrue(rules.hiddenTag("創作BL"))
+        assertTrue(rules.hiddenTag("BL漫画"))
+        assertTrue(rules.hiddenTag("bl"))
+        // 大小写不敏感
+        assertTrue(rules.hiddenTag("創作bl"))
+        // 不含通配模式的普通标签不受影响
+        assertFalse(rules.hiddenTag("猫"))
+        assertFalse(rules.hiddenTag("百合"))
+        // 无通配符的普通规则仍是整词匹配
+        val exact = MuteRules().update(MuteEntry.tag("カイ潔")!!, true)
+        assertTrue(exact.hiddenTag("カイ潔"))
+        assertFalse(exact.hiddenTag("カイ潔1000users入り"))
+        // 通配条目可以按原样移除
+        val removed = rules.update(MuteEntry.tag("腐*")!!, false)
+        // 仍有 *腐* / 腐向け* 时，「腐」开头的标签照样命中
+        assertTrue(removed.hiddenTag("腐術廻戦"))
+        assertTrue(removed.hiddenTag("腐向け"))
+        val withoutFart = removed.update(MuteEntry.tag("*腐*")!!, false)
+        assertTrue(withoutFart.hiddenTag("腐向け"))
+        assertFalse(withoutFart.hiddenTag("腐術廻戦"))
+    }
+
+    @Test
     fun storageRetainsOrderLabelsAndOverlappingRules() {
         val work = MuteEntry.work(Long.MAX_VALUE, "作品\"\n")!!
         val user = MuteEntry.user(42, "作者")!!

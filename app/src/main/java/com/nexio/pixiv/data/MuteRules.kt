@@ -33,18 +33,27 @@ internal class MuteRules(val entries: List<MuteEntry> = emptyList()) {
     private val users = entries.filter { it.kind == MuteKind.USER }.mapTo(hashSetOf()) { it.value.toLong() }
     private val works = entries.filter { it.kind == MuteKind.WORK }.mapTo(hashSetOf()) { it.value.toLong() }
     private val novels = entries.filter { it.kind == MuteKind.NOVEL }.mapTo(hashSetOf()) { it.value.toLong() }
-    private val tags = entries.filter { it.kind == MuteKind.TAG }.mapTo(hashSetOf()) { it.value }
+    private val tagEntries = entries.filter { it.kind == MuteKind.TAG }
+    private val exactTags = tagEntries.filterNot { it.value.contains('*') }.mapTo(hashSetOf()) { it.value }
+    private val wildcardTags = tagEntries.filter { it.value.contains('*') }.map { it.value to wildcardRegex(it.value) }
 
     fun hiddenUser(id: Long) = id in users
-    fun hiddenTag(name: String) = tags.isNotEmpty() && name.trim().lowercase() in tags
+    fun hiddenTag(name: String): Boolean {
+        if (tagEntries.isEmpty()) return false
+        val normalized = name.trim().lowercase()
+        if (normalized.isEmpty()) return false
+        if (normalized in exactTags) return true
+        return wildcardTags.any { (_, regex) -> regex.matches(normalized) }
+    }
     fun hidden(id: Long, userId: Long, tags: List<String>, novel: Boolean = false) =
-        id in (if (novel) novels else works) || userId in users || (this.tags.isNotEmpty() && tags.any(::hiddenTag))
+        id in (if (novel) novels else works) || userId in users ||
+            (tagEntries.isNotEmpty() && tags.any { tag -> hiddenTag(tag) })
 
     fun contains(entry: MuteEntry) = when (entry.kind) {
         MuteKind.USER -> entry.value.toLong() in users
         MuteKind.WORK -> entry.value.toLong() in works
         MuteKind.NOVEL -> entry.value.toLong() in novels
-        MuteKind.TAG -> entry.value in tags
+        MuteKind.TAG -> entry.value in exactTags || wildcardTags.any { it.first == entry.value }
     }
 
     fun update(entry: MuteEntry, muted: Boolean): MuteRules {
@@ -76,5 +85,11 @@ internal class MuteRules(val entries: List<MuteEntry> = emptyList()) {
             }.distinctBy { it.key }
             return MuteRules(entries)
         }
+    }
+
+    /** 通配符标签：`*` 匹配任意长字符（可为空），其余字符按字面量大小写不敏感匹配。 */
+    private fun wildcardRegex(pattern: String): Regex {
+        val body = pattern.split('*').joinToString(".*") { Regex.escape(it) }
+        return Regex("^$body$")
     }
 }
