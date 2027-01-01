@@ -259,6 +259,11 @@ private fun ManualTagAdder() {
             addTag(originalHit.original)
             return
         }
+        // 通配符标签（`腐向け*`、`*BL`）不走译文对照与联网联想，直接按输入加入。
+        if (cleaned.contains('*')) {
+            addTag(cleaned)
+            return
+        }
         // 2) 本地没有：联网查联想（输入译文时 pixiv 会返回指向它的原标签）
         busy = true
         scope.launch {
