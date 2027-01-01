@@ -198,13 +198,75 @@ class RecommendViewModelTest {
                 scope = scope,
             )
             vm.selectTab(0)
-            assertEquals(listOf(9L, 1L), vm.items.map { it.id })
+            // 全部口径：R-18 只掺进主流，不再整块堆在前面
+            assertEquals(listOf(1L, 9L), vm.items.map { it.id })
             vm.selectTab(1)
-            assertEquals(listOf(9L, 10L), vm.mangaItems.map { it.id })
+            assertEquals(listOf(10L, 9L), vm.mangaItems.map { it.id })
         } finally {
             com.nexio.pixiv.data.AppSettings.r18Scope = previous
             com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
         }
+    }
+
+    @Test
+    fun allScopeSprinklesOnlyALimitedNumberOfR18ItemsIntoTheFeed() {
+        val previous = com.nexio.pixiv.data.AppSettings.r18Scope
+        val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.ALL.id
+        com.nexio.pixiv.data.AppSettings.r18Enabled = true
+        try {
+            val baseItems = (1L..30L).map { Illust(1, it, "base$it", "", it, emptyList(), 1, 1, 0, "") }
+            val r18 = (101L..120L).map { Illust(1, it, "r$it", "", it, emptyList(), 1, 1, 0, "", xRestrict = 1) }
+            val vm = RecommendViewModel(
+                account = { 1L },
+                illustrations = { RecommendBatch(baseItems, null) },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { r18 },
+                r18Mangas = { emptyList() },
+                scope = scope,
+            )
+            vm.selectTab(0)
+            val ids = vm.items.map { it.id }
+            // 只掺上限那么多条 R-18，其余丢弃
+            assertEquals(30 + R18_MIX_LIMIT, ids.size)
+            assertEquals(R18_MIX_LIMIT, ids.count { it >= 101L })
+            // 不再全部堆在开头：第一条仍是主推荐流，R-18 分散在后面
+            assertEquals(1L, ids.first())
+            assertEquals(baseItems.map { it.id }, ids.filter { it in 1L..30L })
+            // 主推荐流为空时才直接给 R-18（截到上限）
+            val emptyBase = RecommendViewModel(
+                account = { 1L },
+                illustrations = { RecommendBatch(emptyList(), null) },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { r18 },
+                r18Mangas = { emptyList() },
+                scope = scope,
+            )
+            emptyBase.selectTab(0)
+            assertEquals(R18_MIX_LIMIT, emptyBase.items.size)
+        } finally {
+            com.nexio.pixiv.data.AppSettings.r18Scope = previous
+            com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
+        }
+    }
+
+    @Test
+    fun sprinkleR18KeepsOrderDedupsAndCaps() {
+        val base = (1L..10L).map { Illust(1, it, "b$it", "", it, emptyList(), 1, 1, 0, "") }
+        val extra = listOf(3L, 11L, 12L, 13L, 14L).map { Illust(1, it, "e$it", "", it, emptyList(), 1, 1, 0, "") }
+        val out = sprinkleR18(base, extra, Illust::id, limit = 2)
+        assertEquals(12, out.size)
+        assertEquals(2, out.count { it.id >= 11L })
+        // 条件：不改变主推荐流原有顺序
+        assertEquals(base.map { it.id }, out.filter { it.id <= 10L }.map { it.id })
+        // 空主流时只取上限条
+        assertEquals(2, sprinkleR18(emptyList(), extra, Illust::id, limit = 2).size)
+        // 全是重复时不新增
+        assertEquals(base, sprinkleR18(base, base, Illust::id, limit = 2))
     }
 
     @Test
