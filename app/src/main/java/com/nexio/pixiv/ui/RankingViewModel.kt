@@ -64,6 +64,10 @@ class RankingViewModel internal constructor(
     private val imageRanking: suspend (RankingMode, String?, Boolean) -> RankingPage = { mode, date, manga ->
         if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date, manga = manga)
     },
+    /** R-18 榜（app-api，30 条/页）续页。 */
+    private val r18RankingPage: suspend (RankingMode, Int, String?) -> List<Illust> = { mode, page, date ->
+        repository.rankingR18(mode, page = page, date = date)
+    },
 ) : ViewModel() {
     constructor() : this(PixivRepository())
 
@@ -97,6 +101,16 @@ class RankingViewModel internal constructor(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** R-18 榜（app-api 分页）是否还有下一页；普通网页榜一次就是整榜，恒为 false。 */
+    var imageHasMore by mutableStateOf(false)
+        private set
+    var imageLoadingMore by mutableStateOf(false)
+        private set
+    var imageMoreFailed by mutableStateOf(false)
+        private set
+    private var imagePage = 1
+    private var imageGeneration = 0
+    private var imageMoreJob: Job? = null
 
     // ── 特色榜（PixShaft）────────────────────────────────────
 
@@ -205,6 +219,7 @@ class RankingViewModel internal constructor(
                 isLoading = false
                 loadedOnce = false
                 error = null
+                resetImagePaging()
                 refresh()
                 return
             }
@@ -314,6 +329,7 @@ class RankingViewModel internal constructor(
         image.mode = mode
         items = emptyList()
         loadedOnce = false
+        resetImagePaging()
         pendingScrollReset = if (periodChange) RankingScrollReset.RESULTS else RankingScrollReset.PAGE
         refresh()
     }
@@ -323,6 +339,7 @@ class RankingViewModel internal constructor(
         items = emptyList()
         image.dates[mode] = date
         loadedOnce = false
+        resetImagePaging()
         pendingScrollReset = RankingScrollReset.PAGE
         refresh()
     }
@@ -333,6 +350,7 @@ class RankingViewModel internal constructor(
         if (featured == ranking && (featuredLoading || featuredItems.isNotEmpty() || featuredArtists.isNotEmpty())) return
         job?.cancel()
         isLoading = false
+        resetImagePaging()
         image.featured = ranking
         pendingScrollReset = RankingScrollReset.PAGE
         loadFeatured(reset = true)
@@ -353,6 +371,10 @@ class RankingViewModel internal constructor(
             loadFeatured(reset = true)
             return
         }
+        val generation = ++imageGeneration
+        imageMoreJob?.cancel()
+        imageLoadingMore = false
+        imageMoreFailed = false
         job?.cancel()
         job = requests.launch {
             isLoading = true
@@ -365,9 +387,49 @@ class RankingViewModel internal constructor(
                     if (date == null || page.nextDate == null) latestDate = fetchedDate
                 }
                 items = page.items
+                imagePage = 1
+                imageHasMore = mode.r18 && page.items.size >= R18_RANKING_PAGE_SIZE
                 loadedOnce = true
             }.onFailure { error = ErrorText.of(it) }
-            isLoading = false
+            if (generation == imageGeneration) isLoading = false
+        }
+    }
+
+    private fun resetImagePaging() {
+        imageGeneration++
+        imageMoreJob?.cancel()
+        imagePage = 1
+        imageHasMore = false
+        imageLoadingMore = false
+        imageMoreFailed = false
+    }
+
+    /** 图片榜触底续页：只对 app-api 的 R-18 榜有效（网页榜一次给整榜）。 */
+    fun loadMoreImage() {
+        if (featured != null) {
+            loadMoreFeatured()
+            return
+        }
+        if (kind == RankingKind.NOVEL || !mode.r18 || !imageHasMore) return
+        if (isLoading || imageLoadingMore || imageMoreJob?.isActive == true) return
+        val generation = imageGeneration
+        val nextPage = imagePage + 1
+        imageMoreFailed = false
+        imageLoadingMore = true
+        imageMoreJob = requests.launch {
+            val result = runCatching { r18RankingPage(mode, nextPage, date) }
+            if (!isActive || generation != imageGeneration) return@launch
+            result.onSuccess { page ->
+                val seen = items.mapTo(HashSet(items.size)) { it.id }
+                val base = items.size
+                val fresh = page.filter { seen.add(it.id) }.mapIndexed { index, item ->
+                    if (item.rank == base + index + 1) item else item.copy(rank = base + index + 1)
+                }
+                if (fresh.isNotEmpty()) items = items + fresh
+                imagePage = nextPage
+                imageHasMore = page.size >= R18_RANKING_PAGE_SIZE
+            }.onFailure { imageMoreFailed = true }
+            imageLoadingMore = false
         }
     }
 
@@ -464,3 +526,6 @@ class RankingViewModel internal constructor(
     private fun List<com.nexio.pixiv.data.PixShaftWork>.toIllusts(base: Int): List<Illust> =
         mapIndexed { index, work -> work.toIllust(work.rank ?: (base + index + 1)) }
 }
+
+/** app-api R-18 排行每页条数（不足一页即到底）。 */
+private const val R18_RANKING_PAGE_SIZE = 30
