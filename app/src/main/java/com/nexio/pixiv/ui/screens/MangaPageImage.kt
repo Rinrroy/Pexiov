@@ -7,11 +7,16 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.RectF
 import android.util.LruCache
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,12 +27,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.drawable.toDrawable
@@ -44,6 +52,9 @@ import coil.request.Options
 import coil.request.SuccessResult
 import coil.size.Scale
 import coil.size.Size
+import com.haooz.nexioui.progressindicator.CircularProgressIndicator
+import com.haooz.nexioui.progressindicator.ProgressIndicatorDefaults
+import com.haooz.softglass.shape.ContinuousCapsule
 import com.nexio.pixiv.data.MangaBubble
 import com.nexio.pixiv.data.MangaInk
 import com.nexio.pixiv.data.MangaLettering
@@ -170,12 +181,19 @@ internal fun MangaPageImage(
     val direct = singleSource && lettering == null
     var result by remember(key) { mutableStateOf(PageBitmapCache.peek(key)) }
     var failed by remember(key) { mutableStateOf(false) }
+    // 原图（或嵌字结果）解码中：加载指示圈只在真正发起请求后出现，滚动等待期不闪圈。
+    var sourceLoading by remember(key) { mutableStateOf(false) }
 
     if (!direct) {
         LaunchedEffect(key) {
             val loaded = result ?: run {
                 awaitPageReady(active, scrolling)
-                PageBitmapCache.load(key) { decodePage(context, candidates, key) }
+                sourceLoading = true
+                try {
+                    PageBitmapCache.load(key) { decodePage(context, candidates, key) }
+                } finally {
+                    sourceLoading = false
+                }
             }
             result = loaded
             failed = loaded == null
@@ -235,6 +253,7 @@ internal fun MangaPageImage(
             .build()
     }
     var asyncLoaded by remember(request) { mutableStateOf(false) }
+    var asyncFailed by remember(request) { mutableStateOf(false) }
     val asyncReveal = remember(request) { Animatable(0f) }
     var asyncFullyShown by remember(request) { mutableStateOf(false) }
     LaunchedEffect(request, asyncLoaded) {
@@ -250,6 +269,12 @@ internal fun MangaPageImage(
         }
     }
     val showPlaceholder = !(bitmapFullyShown || asyncFullyShown)
+    // 原图加载中（高分辨率位图或直连原图尚未就绪）：叠一个白色加载圈，结束或失败后淡出。
+    val loadingOriginal = if (direct) {
+        directReady && !asyncLoaded && !asyncFailed
+    } else {
+        sourceLoading && !failed
+    }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (showPlaceholder) {
             if (placeholder != null) {
@@ -299,6 +324,7 @@ internal fun MangaPageImage(
                     val h = drawable.intrinsicHeight
                     if (w > 0 && h > 0) reportSize?.invoke(w, h)
                 },
+                onError = { if (direct) asyncFailed = true },
             )
         }
         if (bitmap != null) {
@@ -314,6 +340,30 @@ internal fun MangaPageImage(
                 },
                 filterQuality = FilterQuality.Medium,
             )
+        }
+        AnimatedVisibility(
+            visible = loadingOriginal,
+            enter = fadeIn(tween(durationMillis = 120)),
+            exit = fadeOut(tween(durationMillis = 180)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(ContinuousCapsule)
+                    .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(26.dp),
+                    strokeWidth = 2.4.dp,
+                    size = 26.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = Color.White,
+                        backgroundColor = Color.White.copy(alpha = 0.24f),
+                    ),
+                )
+            }
         }
     }
 }
