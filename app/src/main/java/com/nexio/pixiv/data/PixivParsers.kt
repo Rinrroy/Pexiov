@@ -217,6 +217,7 @@ internal object PixivParsers {
             type = b.intOrZero("illustType"),
             pageCount = b.flexIntOr("pageCount", 1).coerceAtLeast(1),
             likeCount = b.intOrZero("likeCount"),
+            commentCount = b.intOrZero("commentCount"),
             createDate = b.stringOrEmpty("createDate"),
             xRestrict = b.intOrZero("xRestrict"),
             aiType = b.intOrZero("aiType"),

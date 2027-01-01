@@ -777,6 +777,7 @@
     <string name="tap_sticker_send_right_away">点一个贴纸直接发送喵</string>
     <string name="stickers">表情贴纸</string>
     <string name="comments">评论</string>
+    <string name="comments_with_count">评论 %1$s</string>
     <string name="comment_sent">评论已发送喵</string>
     <string name="couldnt_post_comment_try_again">评论没发出去，晚点再试喵</string>
     <string name="sticker">贴纸</string>

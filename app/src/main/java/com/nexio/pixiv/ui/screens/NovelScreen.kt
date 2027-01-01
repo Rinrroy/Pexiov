@@ -458,6 +458,10 @@ fun NovelScreen(
                             onOpenAll = onOpenComments,
                             onOpenUser = onOpenUser,
                             collapsible = AppSettings.detailCommentsCollapsed,
+                            commentTotal = maxOf(
+                                shown.commentCount,
+                                if (inlineComments.loaded && !inlineComments.hasNext) inlineComments.items.size else 0,
+                            ),
                         )
                     }
 

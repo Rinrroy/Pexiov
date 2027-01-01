@@ -122,6 +122,8 @@ data class Novel(
     val xRestrict: Int = 0,
     /** AI 生成标记：1 非 AI、2 AI 生成（app-api `novel_ai_type` / 网页 `aiType`）。 */
     val aiType: Int = 0,
+    /** 评论总数（网页详情带 `commentCount` 时才有，否则 0）。 */
+    val commentCount: Int = 0,
 ) {
     internal val seriesRef: SeriesRef?
         get() = seriesId?.takeIf { it > 0 }?.let { SeriesRef(it, seriesTitle.orEmpty(), novel = true) }
@@ -366,6 +368,7 @@ internal object NovelParsers {
             readingTime = obj.int("readingTime"),
             viewCount = obj.int("viewCount"),
             bookmarkCount = obj.int("bookmarkCount"),
+            commentCount = obj.int("commentCount"),
             seriesId = series?.long("seriesId")?.takeIf { it > 0 }
                 ?: series?.long("id")?.takeIf { it > 0 } ?: base.seriesId,
             seriesTitle = series?.string("title")?.takeIf { it.isNotBlank() } ?: base.seriesTitle,

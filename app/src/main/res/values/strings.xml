@@ -782,6 +782,7 @@
     <string name="tap_sticker_send_right_away">Tap a sticker to send it right away.</string>
     <string name="stickers">Stickers</string>
     <string name="comments">Comments</string>
+    <string name="comments_with_count">Comments %1$s</string>
     <string name="comment_sent">Comment sent.</string>
     <string name="couldnt_post_comment_try_again">Couldn\'t post the comment. Try again later.</string>
     <string name="sticker">Sticker</string>

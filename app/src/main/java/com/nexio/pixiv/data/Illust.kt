@@ -28,6 +28,8 @@ data class Illust(
     val pageCount: Int = 1,
     /** 点赞数（只有网页 `ajax/illust/{id}` 给，app-api 恒 0）。 */
     val likeCount: Int = 0,
+    /** 评论总数（只有网页 `ajax/illust/{id}` 给 `commentCount`，其余接口恒 0）。 */
+    val commentCount: Int = 0,
     /** 发布时间 ISO8601（`createDate`），列表接口不返回时为空。 */
     val createDate: String = "",
     /** 年龄分级：0 全年龄、1 R-18、2 R-18G（`xRestrict`）。 */

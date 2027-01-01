@@ -177,6 +177,18 @@ class PixivParsersTest {
         assertEquals(77, illust?.bookmarkCount)
     }
 
+    @Test
+    fun parseWebIllust_parses_commentCount() {
+        val body = """
+            {"body":{"id":"901","title":"评论数","userId":"1","userName":"作者",
+             "commentCount":128,"tags":{"tags":[]},"urls":{"thumb":"https://i.pximg.net/t.jpg"}}}
+        """.trimIndent()
+        assertEquals(128, PixivParsers.parseWebIllust(body)?.commentCount)
+        // 没带 commentCount 的响应按 0 处理
+        val plain = """{"body":{"id":"902","title":"无评论数","tags":{"tags":[]}}}"""
+        assertEquals(0, PixivParsers.parseWebIllust(plain)?.commentCount)
+    }
+
     /**
      * 回归：`seriesNavData` 无系列时是 JSON null。
      * 以前直接 getAsJsonObject 会 ClassCastException，被上层 runCatching 吞掉后
