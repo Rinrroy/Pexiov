@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_4">
+        <item>標籤封鎖支援 * 通配符（前綴、後綴或中間任意位置），解除封鎖頁新增一鍵封鎖預設：耽美 / BL、扶她 / 偽娘、GL / 百合。</item>
+        <item>本機功能新增「本機追更」開關：關閉後追更列表只讀 pixiv 雲端追更，可在列表卡片上直接取消追更；本機追更架與「我的」頁系列追更入口隱藏。</item>
+        <item>關閉本機功能後，「喜歡按鍵」選單隱藏「本機喜歡」，點按愛心預設按公開收藏同步到 pixiv 雲端收藏。</item>
+        <item>關閉本機功能後，愛心狀態直接同步自 pixiv 雲端收藏（公開 + 私密），不再在本機記錄點擊，舊記錄會清掉。</item>
+    </string-array>
     <string-array name="changelog_1_7_1_3">
         <item>下載頁的下載記錄現在可以點開直接進入作品詳情。</item>
         <item>留言區標題顯示留言數量，每則留言都能點「翻譯 / 看原文」。</item>

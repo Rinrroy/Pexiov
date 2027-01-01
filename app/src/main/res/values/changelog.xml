@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_4">
+        <item>Tag mutes now support * wildcards (prefix, suffix, or anywhere), and Unmute page adds one-tap presets: Tanbi / BL, Futanari / Otokonoko, and GL / Yuri.</item>
+        <item>Local features adds a Local series switch: when off, the following list only reads pixiv cloud follows and you can unfollow right from each card; the local shelf and the Series shortcut in Profile are hidden.</item>
+        <item>With local features off, the Local like option is hidden from the bookmark button menu and tapping the heart syncs to pixiv bookmarks (public) by default.</item>
+        <item>With local features off, heart state is read from pixiv cloud bookmarks (public and private) instead of local taps, and old local click records are cleared.</item>
+    </string-array>
     <string-array name="changelog_1_7_1_3">
         <item>Download records can now be tapped to open the work detail page.</item>
         <item>The comments section title shows the comment count, and every comment has a Translate / Show original toggle.</item>
