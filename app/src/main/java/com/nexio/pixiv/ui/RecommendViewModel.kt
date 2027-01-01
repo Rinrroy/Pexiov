@@ -249,23 +249,27 @@ class RecommendViewModel internal constructor(
     private fun r18OnlyIllust(): Boolean = R18Scope.fromId(AppSettings.r18Scope) == R18Scope.R18_ONLY
 
     /**
-     * 仅 R-18 口径的插画首屏：官网 R-18 推荐（没登录网页就为空）与 app-api R-18 日榜并发拉。
-     * 两路都失败才算首屏失败；排行榜第 1 页成功消费后，续页从第 2 页接着往下。
+     * 仅 R-18 口径的插画首屏：以官网 R-18 推荐（为你推荐 + 按标签推荐）为主，排行只拿来兜底。
+     *
+     * 官网 R-18 推荐为空或失败时才用 app-api R-18 日榜第 1 页兜底（此时续页从第 2 页接着走）；
+     * 推荐有内容时续页从查询列表的第 1 个开始，避免把首屏又变成一整页排行。
      */
     private suspend fun loadR18IllustFirstPage(): RecommendBatch = coroutineScope {
-        val officialTask = async { r18Result { r18Illusts() } }
-        val rankingTask = async {
-            R18IllustFeed.queries.firstOrNull()?.let { query -> r18Result { r18Ranking(query.mode, query.page, null) } }
+        val official = r18Result { r18Illusts() }
+        val recommended = official.getOrNull().orEmpty()
+        if (recommended.isNotEmpty()) {
+            r18RankingIndex = 0
+            r18RankingDone = R18IllustFeed.queries.isEmpty()
+            return@coroutineScope RecommendBatch(recommended, nextUrl = null)
         }
-        val official = officialTask.await()
-        val ranking = rankingTask.await()
+        val rankingQuery = R18IllustFeed.queries.firstOrNull()
+        val ranking = rankingQuery?.let { query -> r18Result { r18Ranking(query.mode, query.page, null) } }
         if (official.isFailure && ranking?.isFailure != false) {
             throw official.exceptionOrNull() ?: ranking?.exceptionOrNull() ?: IllegalStateException()
         }
         if (ranking?.isSuccess == true) r18RankingIndex = 1
         r18RankingDone = r18RankingIndex >= R18IllustFeed.queries.size
-        val items = (official.getOrNull().orEmpty() + ranking?.getOrNull().orEmpty()).distinctBy { it.id }
-        RecommendBatch(items, nextUrl = null)
+        RecommendBatch(ranking?.getOrNull().orEmpty(), nextUrl = null)
     }
 
     /** 取下一批 R-18 排行：跳过重复条目与空页，直到凑够 [R18_FEED_BATCH] 条或查询用尽。失败向上抛（重试会重查当前页）。 */
@@ -329,7 +333,10 @@ class RecommendViewModel internal constructor(
     }
 
     /**
-     * 请求口径要看 R-18 时，把官网 R-18 推荐并到 app-api 推荐流前面（app-api 推荐流不出 R-18）。
+     * 请求口径要看 R-18 时，把官网 R-18 推荐混进 app-api 推荐流（app-api 推荐流不出 R-18）。
+     *
+     * 「仅 R-18」口径下 R-18 就是主内容，整块放前面；「全部」口径只掺 [R18_MIX_LIMIT] 条、
+     * 均匀撒开，免得推荐页变成一整屏 R-18。
      * 两路并发：官网首页整包很大，串行会把首屏拖成「app-api 时间 + 官网时间」。
      */
     private suspend fun withR18Top(batch: suspend () -> RecommendBatch, r18: suspend () -> List<Illust>): RecommendBatch =
@@ -337,7 +344,7 @@ class RecommendViewModel internal constructor(
             val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
             val base = batch()
             val extra = extraTask?.await().orEmpty()
-            if (extra.isEmpty()) base else base.copy(items = (extra + base.items).distinctBy { it.id })
+            if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Illust::id))
         }
 
     private suspend fun withR18TopNovels(batch: suspend () -> NovelBatch, r18: suspend () -> List<Novel>): NovelBatch =
@@ -345,7 +352,15 @@ class RecommendViewModel internal constructor(
             val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
             val base = batch()
             val extra = extraTask?.await().orEmpty()
-            if (extra.isEmpty()) base else base.copy(items = (extra + base.items).distinctBy { it.id })
+            if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Novel::id))
+        }
+
+    /** 按当前 R-18 限制口径合并 R-18 推荐：仅 R-18 整块在前，其余口径只少量掺进主流。 */
+    private fun <T> mergeR18(base: List<T>, extra: List<T>, idOf: (T) -> Long): List<T> =
+        if (R18Scope.fromId(AppSettings.r18Scope) == R18Scope.R18_ONLY) {
+            (extra + base).distinctBy(idOf)
+        } else {
+            sprinkleR18(base, extra, idOf)
         }
 
     /** 官网 R-18 推荐是增强项：失败或超时就当没有，但不能吞掉协程取消。 */
@@ -490,6 +505,30 @@ class RecommendViewModel internal constructor(
         mangaEndReached = false
         novelsEndReached = false
     }
+}
+
+/** 「全部」口径下官网 R-18 推荐混进主推荐流时最多掺这么多条，免得整屏都是 R-18。 */
+internal const val R18_MIX_LIMIT = 6
+
+/**
+ * 把官网 R-18 推荐均匀掺进主推荐流（「全部」口径用）：最多取 [limit] 条，隔一定间距插入，
+ * 不再整块堆在最前面；已经在主推荐流里的作品不重复插入。
+ */
+internal fun <T> sprinkleR18(base: List<T>, extra: List<T>, idOf: (T) -> Long, limit: Int = R18_MIX_LIMIT): List<T> {
+    if (extra.isEmpty()) return base
+    if (base.isEmpty()) return extra.distinctBy(idOf).take(limit)
+    val seen = base.mapTo(HashSet(base.size)) { idOf(it) }
+    val picked = extra.filter { seen.add(idOf(it)) }.take(limit)
+    if (picked.isEmpty()) return base
+    val out = ArrayList<T>(base.size + picked.size)
+    val gap = maxOf(1, base.size / (picked.size + 1))
+    var next = 0
+    base.forEachIndexed { index, item ->
+        out += item
+        if (next < picked.size && (index + 1) % gap == 0) out += picked[next++]
+    }
+    while (next < picked.size) out += picked[next++]
+    return out
 }
 
 /** 仅 R-18 口径下一次续页尽量凑到的条数：R-18 排行一页 30 条，去重后可能不足，最多连续翻到够数或查询用尽。 */
