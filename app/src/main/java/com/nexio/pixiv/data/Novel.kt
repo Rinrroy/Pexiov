@@ -186,7 +186,7 @@ internal object NovelParsers {
 
     /**
      * 网页小说排行（`novel/ranking.php` 的 HTML）：排行数据在 `__NEXT_DATA__` 的
-     * `props.pageProps.assign.display_a` 里（`rank_a` 作品数组 + 期号/前后期元数据）。
+     * `props.pageProps.assign.display_a` 里（`rank_a` 作品列表，数组或键为序号的对象 + 期号/前后期元数据）。
      */
     fun parseRankingWeb(html: String): NovelRankingPage {
         val data = extractNextDataJson(html) ?: return NovelRankingPage(emptyList())
@@ -196,10 +196,7 @@ internal object NovelParsers {
             ?: return NovelRankingPage(emptyList())
         val assign = pageProps.getAsJsonObject("assign") ?: return NovelRankingPage(emptyList())
         val display = assign.getAsJsonObject("display_a") ?: return NovelRankingPage(emptyList())
-        val items = display.getAsJsonArray("rank_a")?.mapIndexedNotNull { index, element ->
-            val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
-            parseRankingItem(obj, index)
-        }.orEmpty()
+        val items = parseRankingItems(display)
         val ogp = display.get("meta_ogp")?.takeIf { it.isJsonObject }?.asJsonObject
         val date = parseRankingDate(ogp?.string("title").orEmpty())
             ?: parseRankingDate(assign.string("date"))
@@ -211,6 +208,27 @@ internal object NovelParsers {
             nextDate = display.string("next_date").takeIf { it.isNotBlank() },
             hasNextPage = next != null && next > 0,
         )
+    }
+
+    /**
+     * `display_a.rank_a` 可能是数组，也可能是键为序号的对象（日榜 / 女性向榜的桌面 HTML 会返回
+     * `{"0": {...}, "1": {...}}`）；对象按序号排序后解析，避免直接 getAsJsonArray 抛错。
+     */
+    private fun parseRankingItems(display: JsonObject): List<Novel> {
+        val raw = display.get("rank_a") ?: return emptyList()
+        return when {
+            raw.isJsonArray -> raw.asJsonArray.mapIndexedNotNull { index, element ->
+                val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
+                parseRankingItem(obj, index)
+            }
+            raw.isJsonObject -> raw.asJsonObject.entrySet()
+                .sortedBy { it.key.toIntOrNull() ?: Int.MAX_VALUE }
+                .mapIndexedNotNull { index, entry ->
+                    val obj = entry.value.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
+                    parseRankingItem(obj, index)
+                }
+            else -> emptyList()
+        }
     }
 
     private fun extractNextDataJson(html: String): String? {
