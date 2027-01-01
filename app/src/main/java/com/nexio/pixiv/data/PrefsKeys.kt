@@ -119,6 +119,8 @@ object PrefsKeys {
     const val HIDE_LOCAL_HISTORY = "hide_local_history"
     /** 本地功能总开关：关掉后本地相关的收藏与历史设置都不生效。 */
     const val LOCAL_FEATURES_ENABLED = "local_features_enabled"
+    /** 本地追更：关掉后追更列表只读 pixiv 云端追更，不再写本地追更架。 */
+    const val LOCAL_SERIES_ENABLED = "local_series_enabled"
     const val GRID_COLUMNS = "grid_columns"
     const val GRID_ROW_SCALE = "grid_row_scale"
     /** 动态页自己的列数：1 = 单列，2–4 = 多列。 */

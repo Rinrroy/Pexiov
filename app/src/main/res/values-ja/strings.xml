@@ -724,6 +724,8 @@
     <string name="local_features_group">ローカル機能</string>
     <string name="local_features">ローカル機能を有効にする</string>
     <string name="local_features_summary">オフにするとローカルのお気に入りとローカル履歴を使わず、「マイいいね」は公開 / 非公開のみ表示します</string>
+    <string name="local_series_enabled">ローカル追いかけ</string>
+    <string name="local_series_enabled_summary">オフにすると追いかけ一覧は pixiv クラウドの追いかけだけを読み、一覧から解除できます。ローカルの棚と「マイ」のシリーズ入口は非表示になります</string>
     <string name="bookmark_hide_sync_local">「公開ブックマークを同期」ボタンを隠す</string>
     <string name="bookmark_hide_sync_local_summary">「マイ」ページのアカウント欄に公開ブックマークの同期入口を表示しません</string>
     <string name="hide_local_history">ローカル履歴を隠す</string>

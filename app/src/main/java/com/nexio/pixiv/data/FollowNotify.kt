@@ -193,6 +193,7 @@ object FollowNotify {
         AuthManager.init(context)
         MuteStore.init(context)
         AppSettings.init(context)
+        if (!AppSettings.effectiveLocalSeries) return FollowCheckResult.Skipped
         SeriesStore.init(context)
         val owner = SeriesApi.owner
         val refreshed = mutableSetOf<String>()
