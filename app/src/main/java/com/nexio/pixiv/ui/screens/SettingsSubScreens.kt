@@ -484,13 +484,19 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             )
         }
         SettingsGroup(title = t(R.string.bookmark_button)) {
+            // 关闭本地功能后「本地喜欢」不再可用，列表里隐藏，实际动作按公开收藏（pixiv 云端收藏）处理。
+            val quickOptions = if (AppSettings.localFeaturesEnabled) {
+                BookmarkQuick.all
+            } else {
+                BookmarkQuick.all - BookmarkQuick.DEFAULT
+            }
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
-                        items = BookmarkQuick.all.map { value ->
+                        items = quickOptions.map { value ->
                             DropdownItem(
                                 text = bookmarkQuickLabel(value),
-                                selected = AppSettings.bookmarkQuickAction == value,
+                                selected = AppSettings.effectiveBookmarkQuickAction == value,
                                 onClick = { AppSettings.updateBookmarkQuickAction(value) },
                             )
                         },

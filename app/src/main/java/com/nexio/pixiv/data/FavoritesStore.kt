@@ -244,7 +244,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
      * 默认走原来的 [toggle]；也可设为公开收藏 / 私密收藏 / 取消收藏。
      */
     fun quickBookmark(illust: Illust) {
-        val action = AppSettings.bookmarkQuickAction
+        val action = AppSettings.effectiveBookmarkQuickAction
         FeatureLog.trace("收藏", "quick", "action=$action id=${illust.id}")
         // 已喜欢时再点一次一律取消喜欢：本地 / 公开 / 私密三种轻点方式都走二次点击取消。
         if (action != BookmarkQuick.REMOVE && contains(illust.id)) {

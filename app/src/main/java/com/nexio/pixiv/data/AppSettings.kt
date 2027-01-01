@@ -158,6 +158,13 @@ object AppSettings {
         get() = !localFeaturesEnabled || bookmarkSkipLocal
     val effectiveLocalSeries: Boolean
         get() = localFeaturesEnabled && localSeriesEnabled
+    /** 点按爱心的实际动作：关掉本地功能后「本地喜欢」改按公开收藏处理，喜欢直接同步到 pixiv 云端收藏。 */
+    val effectiveBookmarkQuickAction: Int
+        get() = if (!localFeaturesEnabled && bookmarkQuickAction == BookmarkQuick.DEFAULT) {
+            BookmarkQuick.PUBLIC
+        } else {
+            bookmarkQuickAction
+        }
     val effectiveFavoritesHideLocal: Boolean
         get() = !localFeaturesEnabled || favoritesHideLocal
     val effectiveBookmarkHideSyncLocal: Boolean

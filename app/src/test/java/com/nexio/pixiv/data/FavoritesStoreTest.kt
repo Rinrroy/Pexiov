@@ -117,6 +117,24 @@ class FavoritesStoreTest {
     }
 
     @Test
+    fun localFeaturesOffHidesLocalQuickActionAndDefaultsToPublic() {
+        val app = RuntimeEnvironment.getApplication()
+        AppSettings.init(app)
+        try {
+            AppSettings.updateBookmarkQuickAction(BookmarkQuick.DEFAULT)
+            AppSettings.updateLocalFeaturesEnabled(true)
+            assertEquals(BookmarkQuick.DEFAULT, AppSettings.effectiveBookmarkQuickAction)
+            AppSettings.updateLocalFeaturesEnabled(false)
+            assertEquals(BookmarkQuick.PUBLIC, AppSettings.effectiveBookmarkQuickAction)
+            AppSettings.updateBookmarkQuickAction(BookmarkQuick.PRIVATE)
+            assertEquals(BookmarkQuick.PRIVATE, AppSettings.effectiveBookmarkQuickAction)
+        } finally {
+            AppSettings.updateBookmarkQuickAction(BookmarkQuick.DEFAULT)
+            AppSettings.updateLocalFeaturesEnabled(true)
+        }
+    }
+
+    @Test
     fun localSeriesSwitchFollowsLocalFeaturesMasterSwitch() {
         val app = RuntimeEnvironment.getApplication()
         AppSettings.init(app)
