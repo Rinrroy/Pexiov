@@ -1618,7 +1618,17 @@ private fun NexioPixivAppContent(
                                                     onOpenPrivate = { push(Page.Detail(it, recordHistory = false)) },
                                                     onOpenNovel = { push(Page.Novel(it)) },
                                                 )
-                                                Page.Downloads -> DownloadsScreen(onBack = { pop() })
+                                                Page.Downloads -> DownloadsScreen(
+                                                    onBack = { pop() },
+                                                    onOpenDetail = { id, title ->
+                                                        push(
+                                                            Page.Detail(
+                                                                previewIllust(id = id, title = title),
+                                                                eagerLoad = true,
+                                                            ),
+                                                        )
+                                                    },
+                                                )
                                                 Page.Mutes -> MuteScreen(onBack = { pop() })
                                                 Page.SeriesShelf -> SeriesShelfScreen(
                                                     onBack = { pop() },

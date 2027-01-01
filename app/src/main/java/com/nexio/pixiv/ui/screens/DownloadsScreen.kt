@@ -48,7 +48,7 @@ import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 
 @Composable
-internal fun DownloadsScreen(onBack: () -> Unit) {
+internal fun DownloadsScreen(onBack: () -> Unit, onOpenDetail: (Long, String) -> Unit = { _, _ -> }) {
     val state by DownloadQueue.state.collectAsState()
     val active by DownloadQueue.progress.collectAsState()
     val error by DownloadQueue.errorMessage.collectAsState()
@@ -142,20 +142,26 @@ internal fun DownloadsScreen(onBack: () -> Unit) {
                 }
             }
             items(pages, key = { it.key }) { page ->
-                DownloadRow(page, state.paused, active?.takeIf { it.key == page.key })
+                DownloadRow(page, state.paused, active?.takeIf { it.key == page.key }, onOpenDetail)
             }
         }
     }
 }
 
 @Composable
-private fun DownloadRow(page: DownloadPage, paused: Boolean, progress: DownloadProgress?) {
+private fun DownloadRow(
+    page: DownloadPage,
+    paused: Boolean,
+    progress: DownloadProgress?,
+    onOpenDetail: (Long, String) -> Unit,
+) {
     val uriHandler = LocalUriHandler.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .continuousClip(20.dp)
             .background(NexioTheme.colorScheme.surfaceContainer)
+            .clickable(enabled = page.id > 0, role = Role.Button) { onOpenDetail(page.id, page.title) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
