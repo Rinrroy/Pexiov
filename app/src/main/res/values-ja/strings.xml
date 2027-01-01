@@ -1126,6 +1126,7 @@
     <string name="mute_input_hint"># は不要です。訳文から元のタグを探します</string>
     <string name="mute_tag_or_translation">タグ原文または訳文</string>
     <string name="episode_number">第 %1$d 話</string>
+    <string name="landscape_reading">横向き読書</string>
     <string name="paragraph_number">第%1$d段落</string>
     <string name="reading_position">続きから読む · %1$d / %2$d 段落</string>
     <string name="save_error">保存失敗：%1$s</string>

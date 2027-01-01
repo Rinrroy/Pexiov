@@ -1126,6 +1126,7 @@
     <string name="mute_input_hint">不用加 #，译文会自动匹配原标签喵</string>
     <string name="mute_tag_or_translation">标签原文或译文</string>
     <string name="episode_number">第 %1$d 话</string>
+    <string name="landscape_reading">横屏阅读</string>
     <string name="paragraph_number">第 %1$d 段</string>
     <string name="reading_position">接着读喵 · 第 %1$d / %2$d 段</string>
     <string name="save_error">保存失败：%1$s</string>

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -52,6 +53,7 @@ import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesChapter
 import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesLibrary
+import com.nexio.pixiv.data.SeriesOrder
 import com.nexio.pixiv.data.SeriesPage
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
@@ -132,7 +134,8 @@ internal fun SeriesScreen(
             work.novel?.let(onOpenNovel)
         }
         val data = page
-        val rows = data?.chapters.orEmpty()
+        val ascending = AppSettings.seriesAscending
+        val rows = remember(data, ascending) { SeriesOrder.pageChapters(data, ascending) }
         val read = entry?.read.orEmpty()
         val latest = data?.latest
         val followed = if (localSeries) entry?.followed == true else CloudWatchStore.contains(owner, ref)
@@ -156,10 +159,26 @@ internal fun SeriesScreen(
                     if (data != null) {
                         val count = if (data.total > 0) "${rows.size} / ${data.total}" else rows.size.toString()
                         SeriesCaption(
-                            "${t(R.string.local_ui_0033)} $count  ·  ${t(R.string.unread)} ${rows.count {
+                            "${t(R.string.local_ui_0033)} $count  ·  ${t(R.string.unread)} ${data.chapters.count {
                                 it.summary.id !in read
-                            }}  ·  ${t(R.string.local_ui_0013)}",
+                            }}",
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf(true to R.string.forward_matches_app_page_order, false to R.string.reverse_last_page_first)
+                            .forEach { (value, labelRes) ->
+                                val selected = ascending == value
+                                FlatTextButton(
+                                    text = t(labelRes),
+                                    onClick = { AppSettings.updateSeriesAscending(value) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = if (selected) {
+                                        ButtonDefaults.textButtonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.textButtonColors()
+                                    },
+                                )
+                            }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (followed || data != null) {
@@ -410,7 +429,9 @@ private fun SeriesChapterRow(chapter: SeriesChapter, read: Boolean, onClick: () 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val size = novel?.charLabel.orEmpty()
             val label = t(if (read) R.string.read else R.string.unread)
-            val meta = listOf(label, chapter.summary.date.take(10), size).filter { it.isNotBlank() }
+            val order = novel?.seriesOrder ?: illust?.seriesOrder ?: 0
+            val episode = if (order > 0) t(R.string.episode_number, order) else ""
+            val meta = listOf(episode, label, chapter.summary.date.take(10), size).filter { it.isNotBlank() }
             SeriesCaption(meta.joinToString("  ·  "), !read)
             SeriesTitle(chapter.summary.title.ifBlank { "#${chapter.summary.id}" })
             val author = novel?.userName ?: illust?.userName.orEmpty()

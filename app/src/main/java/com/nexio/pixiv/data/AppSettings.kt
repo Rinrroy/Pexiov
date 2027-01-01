@@ -255,6 +255,10 @@ object AppSettings {
     var saveByType by mutableStateOf(true)
     /** 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。 */
     var readMode by mutableIntStateOf(0)
+        private set
+    /** 系列目录展示顺序：true = 正序（第一话在前），false = 倒序（最新话在前）。 */
+    var seriesAscending by mutableStateOf(true)
+        private set
     /** 桌面应用图标，保存 [AppIconStyle.id]。 */
     var appIcon by mutableIntStateOf(AppIconStyle.DEFAULT.id)
         private set
@@ -388,6 +392,7 @@ object AppSettings {
         linkHandleExternal = prefs.getBoolean(PrefsKeys.LINK_HANDLE, true)
         linkProcessText = prefs.getBoolean(PrefsKeys.LINK_PROCESS_TEXT, true)
         readMode = prefs.getInt(PrefsKeys.READ_MODE, 0).coerceIn(0, 1)
+        seriesAscending = prefs.getBoolean(PrefsKeys.SERIES_ASCENDING, true)
         appIcon = AppIconStyle.load(prefs).id
         monetColor = prefs.getBoolean(PrefsKeys.MONET_COLOR, false)
         themeMode = ThemeMode.fromId(prefs.getString(PrefsKeys.THEME_MODE, null))
@@ -462,6 +467,11 @@ object AppSettings {
     fun updateReadMode(value: Int) {
         readMode = value.coerceIn(0, 1)
         prefs.edit { putInt(PrefsKeys.READ_MODE, readMode) }
+    }
+
+    fun updateSeriesAscending(value: Boolean) {
+        seriesAscending = value
+        prefs.edit { putBoolean(PrefsKeys.SERIES_ASCENDING, value) }
     }
 
     fun updateAppIcon(value: Int) {

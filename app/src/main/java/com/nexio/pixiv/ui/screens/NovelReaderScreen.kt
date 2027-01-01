@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.screens
 
 import android.content.ClipData
+import android.content.pm.ActivityInfo
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -146,6 +147,7 @@ import com.nexio.pixiv.data.ReaderPageAnimation
 import com.nexio.pixiv.data.ReaderPaper
 import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesFilter
+import com.nexio.pixiv.data.SeriesOrder
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.TranslationProgress
@@ -518,6 +520,25 @@ internal fun NovelReaderScreen(
         onDispose { view.keepScreenOn = false }
     }
 
+    // 横屏阅读：仅在阅读器内临时锁定横屏，退出阅读器时恢复进入前的屏幕方向设置。
+    val activity = LocalActivity.current
+    var landscapeLocked by remember(novel.id) { mutableStateOf(false) }
+    DisposableEffect(activity, landscapeLocked) {
+        val act = activity
+        val previous = act?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (act != null) {
+            act.requestedOrientation = if (landscapeLocked) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        onDispose {
+            if (act != null) act.requestedOrientation = previous
+        }
+    }
+    BackHandler(enabled = landscapeLocked) { landscapeLocked = false }
+
     fun openUri(url: String) {
         ExternalOpen.open(context, url)
     }
@@ -632,18 +653,12 @@ internal fun NovelReaderScreen(
         val owner = SeriesApi.owner
         if (owner <= 0 || seriesLoaded) return@LaunchedEffect
         val loaded = runCatching { SeriesApi.loadAll(owner, ref, SeriesFilter.current()) }.getOrNull() ?: return@LaunchedEffect
-        val novels = loaded.mapNotNull { it.novel }
-        val currentIndex = novels.indexOfFirst { it.id == shown.id }
-        val next = if (currentIndex >= 0) {
-            novels.getOrNull(currentIndex + 1)
-        } else {
-            val order = shown.seriesOrder ?: 0
-            novels.filter { (it.seriesOrder ?: 0) > order }.minByOrNull { it.seriesOrder ?: Int.MAX_VALUE }
-        }
+        val novels = SeriesOrder.sortNovels(loaded.mapNotNull { it.novel }, ascending = true)
+        val next = SeriesOrder.nextNovel(novels, shown.id, shown.seriesOrder ?: 0)
         if (next != null) {
             seriesNext = SeriesNextInfo(next, next.seriesOrder)
             seriesLatest = false
-        } else if (currentIndex >= 0 || novels.isNotEmpty()) {
+        } else if (novels.any { it.id == shown.id } || novels.isNotEmpty()) {
             seriesNext = null
             seriesLatest = true
         }
@@ -677,6 +692,8 @@ internal fun NovelReaderScreen(
         var paginating by remember(novel.id) { mutableStateOf(false) }
         val paginationMutex = remember(novel.id) { Mutex() }
         val paginationToken = remember(novel.id) { mutableIntStateOf(0) }
+        // 重分页（横竖屏切换 / 字号变化）前记住当前段落，分页完成后跳回原段落附近。
+        var pendingRepositionBlock by remember(novel.id) { mutableIntStateOf(-1) }
         // 分页单独用一份 TextMeasurer + FontFamily.Resolver，只在后台协程里串行访问，
         // 不和组合期主线程上的 measurer 共用缓存。
         val paginationFontResolver = remember { createFontFamilyResolver(context.applicationContext) }
@@ -711,6 +728,7 @@ internal fun NovelReaderScreen(
                 return@LaunchedEffect
             }
             val token = ++paginationToken.intValue
+            if (restored) pendingRepositionBlock = currentBlock
             paginating = true
             val computed = withContext(Dispatchers.Default) {
                 paginationMutex.withLock {
@@ -756,6 +774,18 @@ internal fun NovelReaderScreen(
         }
         val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
         val listState = rememberLazyListState()
+        LaunchedEffect(pendingRepositionBlock, pages.size, scrollStarts.size, paginating, style.paged) {
+            val block = pendingRepositionBlock
+            if (block < 0 || paginating || blocks.isEmpty()) return@LaunchedEffect
+            if (style.paged) {
+                if (pages.isEmpty()) return@LaunchedEffect
+                pagerState.scrollToPage(pages.pageForBlock(block))
+            } else {
+                listState.scrollToItem((block + 1).coerceAtLeast(0))
+            }
+            currentBlock = block
+            pendingRepositionBlock = -1
+        }
 
         // ── 翻页控制器（连点跟手、目标页累积、动画途中改目标） ──
         val pagedTurn = remember(novel.id) { PagedTurnController() }
@@ -967,6 +997,7 @@ internal fun NovelReaderScreen(
         LaunchedEffect(pagerState, pages.size, style.paged) {
             if (!style.paged) return@LaunchedEffect
             snapshotFlow { pagerState.settledPage }.collect { page ->
+                if (pendingRepositionBlock >= 0) return@collect
                 pages.getOrNull(page)?.let { currentBlock = it.blockIndex }
                 latestPersist()
             }
@@ -1874,6 +1905,16 @@ internal fun NovelReaderScreen(
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { landscapeLocked = !landscapeLocked },
+                        backdrop = contentBackdrop,
+                        icon = PexiovIcons.Landscape,
+                        contentDescription = t(R.string.landscape_reading),
+                        iconTint = if (landscapeLocked) NexioTheme.colorScheme.primary else palette.ink,
+                        iconSize = 21.dp,
+                        buttonHeight = 40.dp,
+                        performHapticFeedback = false,
+                    )
                     val liked = NovelFavorites.contains(shown.id)
                     IconButton(
                         onClick = {
@@ -2199,7 +2240,10 @@ internal fun NovelReaderScreen(
         episodesLoading = true
         try {
             val page = SeriesApi.load(owner, ref, SeriesFilter.current())
-            episodes = page.chapters.mapNotNull { it.novel }
+            episodes = SeriesOrder.sortNovels(
+                (page.chapters.mapNotNull { it.novel } + listOfNotNull(page.latest?.novel)).distinctBy { it.id },
+                ascending = com.nexio.pixiv.data.AppSettings.seriesAscending,
+            )
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {

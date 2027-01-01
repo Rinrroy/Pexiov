@@ -141,6 +141,7 @@ object PrefsKeys {
     const val SEARCH_SORT = "search_sort"
     const val SEARCH_PERIOD = "search_period"
     const val SEARCH_TARGET = "search_target"
+    const val SERIES_ASCENDING = "series_ascending"
     /** 全局「R-18 限制」档位：0 跟随开关 / 1 仅安全 / 2 仅 R-18，见 R18Scope。 */
     const val R18_SCOPE = "r18_scope"
     const val RENAME_ON_SAVE = "rename_on_save"

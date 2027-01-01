@@ -162,7 +162,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * 交互：
  * - 缩放：双击 1x ↔ 2.5x、双指捏合 1x..6x、放大后单指平移；放大期间禁用翻页与跟手退出。
- *   竖读的放大层（[ZoomOverlay]）是全屏独立层，与列表页共享同一份 [PageZoom]，捏合不松手可无缝接手。
+ *   竖读在列表流上原地缩放（可边放大边继续上下滚动），侧翻用每页独立的 [PageZoom]。
  * - 顶栏：关闭 / 翻译（漫画）/ 保存（长按选页）/ 方向切换 / 缩略图条；底部是页码胶囊。
  *   进入时全部显示，开始滑动翻页后自动收起；单击画面可切换显隐。
  * - 跟手退出：横向阅读上下滑、竖读左右滑；图片跟手平移并缩小、黑底渐隐，松手后交给共享元素转场收回。
@@ -249,13 +249,12 @@ fun ImageViewerScreen(
     // 顶栏 / 底部条：进入默认显示，滑动翻页后自动收起，单击画面可再唤出
     val chromeVisible = remember(illustId) { mutableStateOf(true) }
     val showThumbs = remember { mutableStateOf(false) }
+    val verticalFlowZoomed = remember(illustId, urls) { mutableStateOf(false) }
     val choosePages = remember(illustId, urls) { mutableStateOf(false) }
     val saveState = remember(illustId, urls) { mutableStateOf<String?>(null) }
     val saveNotice = remember { mutableStateOf<Job?>(null) }
     // 跟手退出位移：横向阅读上下滑，竖读左右滑
     val dismissOffset = remember(illustId, urls) { mutableStateOf(Offset.Zero) }
-    // 竖读放大层：目标页与共享的缩放对象合成一个状态，避免两次写入之间出现半开半关的中间态
-    val zoomOverlay = remember(illustId, urls) { mutableStateOf<ZoomOverlayTarget?>(null) }
     val dismiss by rememberUpdatedState(onDismiss)
     val dismissSwipe by rememberUpdatedState(onSwipeDismiss)
     val dismissDragChange by rememberUpdatedState(onDismissDragChange)
@@ -303,11 +302,6 @@ fun ImageViewerScreen(
             if (vertical) listState.animateScrollToItem(target) else pagerState.animateScrollToPage(target)
         }
     }
-    val openZoom: (Int, PageZoom) -> Unit = { index, zoom -> zoomOverlay.value = ZoomOverlayTarget(index, zoom) }
-    val closeZoom: () -> Unit = {
-        zoomOverlay.value?.zoom?.reset()
-        zoomOverlay.value = null
-    }
     val toggleChrome: () -> Unit = { chromeVisible.value = !chromeVisible.value }
 
     fun savePages(indices: List<Int>) {
@@ -336,14 +330,8 @@ fun ImageViewerScreen(
                 null
             } else {
                 val screen = Rect(0f, 0f, size.width.toFloat(), size.height.toFloat())
-                val overlay = zoomOverlay.value
                 val pageIndex = pageHint ?: currentState.value
                 val baseRect = when {
-                    // 竖读放大层：全屏 Fit 矩形再叠加该页共享的缩放
-                    pageHint == null && overlay != null -> {
-                        val base = fitImageRect(screen, pageRatios[overlay.page] ?: pageRatio)
-                        applyPageZoom(base, overlay.zoom, screen.center)
-                    }
                     vertical -> {
                         val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == pageIndex }
                         item?.let {
@@ -386,7 +374,7 @@ fun ImageViewerScreen(
             }
         }
         target.currentBitmapProvider = {
-            val idx = zoomOverlay.value?.page ?: currentState.value
+            val idx = currentState.value
             pages.getOrNull(idx)?.let { url ->
                 val letter = if (manga && panel.visible) translation.progress.lines.getOrNull(idx) else null
                 peekViewerPageBitmap(url, letter)
@@ -431,9 +419,6 @@ fun ImageViewerScreen(
             pageRatio = pageRatio,
             onPageRatio = onPageRatio,
             onToggleChrome = toggleChrome,
-            onOpenZoom = openZoom,
-            onDismissZoom = closeZoom,
-            zoomOverlay = zoomOverlay,
             dismissOffsetState = dismissOffset,
             contentAlpha = contentAlpha,
             dismissSwipe = dismissSwipe,
@@ -441,6 +426,7 @@ fun ImageViewerScreen(
             manga = manga,
             panel = panel,
             translation = translation,
+            verticalFlowZoomed = verticalFlowZoomed,
             letterAt = letterAt,
             chromeVisible = { chromeVisible.value },
             showThumbs = { showThumbs.value },
@@ -497,9 +483,6 @@ fun ImageViewerScreen(
         onTranslate = { page -> translate(page, null) },
     )
 }
-
-/** 竖读放大层目标：页下标 + 与列表页共享的缩放对象。 */
-private data class ZoomOverlayTarget(val page: Int, val zoom: PageZoom)
 
 /** 漫画翻译面板的显隐与暂停：只跟作品走，切换翻译配置（语言 / 规则）时保留。 */
 @Stable
@@ -691,40 +674,6 @@ private fun ViewerTranslationTrigger(
                 }
             }
     }
-}
-
-/** 竖读放大层：只在放大目标非空时组合 [ZoomOverlay] 并接管返回键。 */
-@Composable
-private fun ViewerZoomOverlayLayer(
-    overlay: () -> ZoomOverlayTarget?,
-    pages: List<String>,
-    thumbs: List<String>,
-    letterAt: (Int) -> String?,
-    ratios: Map<Int, Float>,
-    pageRatio: Float,
-    onMissed: (Int, MangaPlan?) -> Unit,
-    onPageRatio: (Int, Float) -> Unit,
-    onDismiss: () -> Unit,
-    onToggleChrome: () -> Unit,
-    contentAlpha: () -> Float,
-) {
-    val target = overlay() ?: return
-    val pageIndex = target.page
-    val url = pages.getOrNull(pageIndex) ?: return
-    ZoomOverlay(
-        url = url,
-        thumbUrl = thumbs.getOrNull(pageIndex),
-        description = "${pageIndex + 1} / ${pages.size}",
-        lettering = letterAt(pageIndex),
-        ratio = ratios[pageIndex] ?: pageRatio,
-        zoom = target.zoom,
-        onMissed = { onMissed(pageIndex, it) },
-        onPageSize = { w, h -> if (w > 0 && h > 0) onPageRatio(pageIndex, w.toFloat() / h) },
-        onDismiss = onDismiss,
-        onTap = onToggleChrome,
-        modifier = Modifier.graphicsLayer { alpha = contentAlpha() },
-    )
-    BackHandler(onBack = onDismiss)
 }
 
 /** 顶栏：关闭 / 翻译 / 保存（长按选页）/ 方向切换 / 缩略图条开关。 */
@@ -945,9 +894,6 @@ private fun ViewerDismissLayer(
     pageRatio: Float,
     onPageRatio: (Int, Float) -> Unit,
     onToggleChrome: () -> Unit,
-    onOpenZoom: (Int, PageZoom) -> Unit,
-    onDismissZoom: () -> Unit,
-    zoomOverlay: MutableState<ZoomOverlayTarget?>,
     dismissOffsetState: MutableState<Offset>,
     contentAlpha: () -> Float,
     dismissSwipe: () -> Unit,
@@ -955,6 +901,7 @@ private fun ViewerDismissLayer(
     manga: Boolean,
     panel: ViewerTranslationPanel,
     translation: ViewerTranslationSession,
+    verticalFlowZoomed: MutableState<Boolean>,
     letterAt: (Int) -> String?,
     chromeVisible: () -> Boolean,
     showThumbs: () -> Boolean,
@@ -1008,9 +955,9 @@ private fun ViewerDismissLayer(
                 .pointerInput(vertical, pages) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // 放大状态下禁用跟手退出：竖读看放大层是否开着，侧翻看当前页是否已放大
+                        // 放大状态下禁用跟手退出：竖读看整条流缩放状态，侧翻看当前页是否已放大
                         val blockedByZoom = if (vertical) {
-                            zoomOverlay.value != null
+                            verticalFlowZoomed.value
                         } else {
                             pagerZooms[current()]?.zoomed == true
                         }
@@ -1055,8 +1002,7 @@ private fun ViewerDismissLayer(
                     onRatio = onPageRatio,
                     onMissed = { index, plan -> translation.missed[index] = plan },
                     onToggleChrome = onToggleChrome,
-                    onOpenZoom = { index, zoom -> onOpenZoom(index, zoom) },
-                    onDismissZoom = onDismissZoom,
+                    onZoomedChange = { zoomed -> verticalFlowZoomed.value = zoomed },
                 )
             } else {
                 PagerReader(
@@ -1072,21 +1018,6 @@ private fun ViewerDismissLayer(
                     onToggleChrome = onToggleChrome,
                 )
             }
-
-            // 竖读放大层：全屏显示当前页，双指捏合 / 双击缩小到 1x 即收起
-            ViewerZoomOverlayLayer(
-                overlay = { zoomOverlay.value },
-                pages = pages,
-                thumbs = thumbs,
-                letterAt = letterAt,
-                ratios = pageRatios,
-                pageRatio = pageRatio,
-                onMissed = { index, plan -> translation.missed[index] = plan },
-                onPageRatio = onPageRatio,
-                onDismiss = onDismissZoom,
-                onToggleChrome = onToggleChrome,
-                contentAlpha = contentAlpha,
-            )
 
             // 顶栏
             ViewerTopBarLayer(
@@ -1286,9 +1217,9 @@ private fun DownloadPagePicker(
  * 竖读：纵向连续滚动，每页按自己的真实比例占位。
  *
  * 每页两个手势节点：
- * - 双指捏合：列表页自己接管成一份 [PageZoom]，同时弹全屏放大层 [ZoomOverlay]；
- *   手势不松手就继续缩放到放大层里，衔接到列表页与 Fit 放大层之间的初始倍率（[fillWidthAnchor]），和侧翻一样无极缩放。
- * - 单击 / 双击：单击切换顶栏，双击直接放大到 2.5x 并打开放大层。
+ * - 双指捏合：直接对整条竖读流原地无极缩放（不再弹 Fit 单页放大层，避免长条漫放大后缩成窄条）。
+ *   放大后保持列表纵向滚动可用，单指继续上下滑即可接着看后面的条漫；左右拖动可平移超宽部分。
+ * - 单击 / 双击：未放大时单击切顶栏、点左右两侧翻上一话/下一页；放大时禁掉左右跳页，双击在 1x 与 2x 间切换缩放。
  *
  * @param letterAt 按页取当前译文（嵌字结果）；延迟读取，避免翻译进度更新时重组整个列表。
  */
@@ -1304,11 +1235,8 @@ internal fun VerticalReader(
     onRatio: (Int, Float) -> Unit,
     onMissed: (Int, MangaPlan?) -> Unit,
     onToggleChrome: () -> Unit,
-    onOpenZoom: (index: Int, zoom: PageZoom) -> Unit,
-    onDismissZoom: () -> Unit,
+    onZoomedChange: (Boolean) -> Unit = {},
 ) {
-    val openZoom by rememberUpdatedState(onOpenZoom)
-    val dismissZoom by rememberUpdatedState(onDismissZoom)
     val toggleChrome by rememberUpdatedState(onToggleChrome)
     val scope = rememberCoroutineScope()
     val window = LocalWindowInfo.current.containerSize
@@ -1317,59 +1245,73 @@ internal fun VerticalReader(
     val lastRatio = (ratios[pages.lastIndex] ?: pageRatio).coerceIn(0.05f, 20f)
     val lastHeight = if (window.width > 0 && lastRatio > 0f) window.width / lastRatio else 0f
     val trailing = (window.height - lastHeight).coerceAtLeast(0f)
+    var flowScale by remember(pages) { mutableFloatStateOf(1f) }
+    var flowOffsetX by remember(pages) { mutableFloatStateOf(0f) }
+    fun clampOffset() {
+        val maxX = window.width * (flowScale - 1f) / 2f
+        flowOffsetX = flowOffsetX.coerceIn(-maxX, maxX)
+    }
+    fun applyScale(newScale: Float, pivotX: Float) {
+        val next = newScale.coerceIn(1f, 5f)
+        if (next <= 1.01f) {
+            flowScale = 1f
+            flowOffsetX = 0f
+        } else {
+            val factor = next / flowScale
+            flowOffsetX = flowOffsetX * factor + (pivotX - window.width / 2f) * (1f - factor)
+            flowScale = next
+            clampOffset()
+        }
+    }
+    LaunchedEffect(flowScale > 1.01f) { onZoomedChange(flowScale > 1.01f) }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = flowScale
+                scaleY = flowScale
+                translationX = flowOffsetX
+            },
     ) {
         itemsIndexed(pages, key = { index, url -> "$index:$url" }) { index, url ->
             val ratio = ratios[index] ?: pageRatio
-            // 每页一份缩放：放大层与列表页共享，收起后 reset，下次再开还是 1x
-            val zoom = remember(index, url) { PageZoom() }
-            zoom.ratio = ratio
-            // 列表里是 FillWidth（满宽），放大层是 Fit；捏合开始时先垫到两者的比例，画面不跳
-            val anchor = remember(ratio, window) { fillWidthAnchor(ratio, window) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio)
-                    .pointerInput(index, zoom, anchor) {
+                    .pointerInput(pages, window) {
                         awaitEachGesture {
-                            var opened = false
                             do {
                                 val event = awaitPointerEvent()
                                 val pressed = event.changes.count { it.pressed }
-                                if (pressed > 1) {
+                                if (pressed >= 2) {
                                     val factor = event.calculateZoom()
                                     val pan = event.calculatePan()
-                                    if (!opened) {
-                                        zoom.zoomTo(anchor)
-                                        openZoom(index, zoom)
-                                        opened = true
+                                    val pivotX = event.changes.filter { it.pressed }
+                                        .map { it.position.x }.average().toFloat()
+                                    applyScale(flowScale * factor, pivotX)
+                                    if (flowScale > 1f && pan.x != 0f) {
+                                        flowOffsetX += pan.x
+                                        clampOffset()
                                     }
-                                    if (factor != 1f) zoom.zoomBy(factor)
-                                    zoom.panBy(pan)
                                     event.changes.forEach { change ->
                                         if (change.positionChanged()) change.consume()
                                     }
                                 }
                             } while (event.changes.any { it.pressed })
-                            if (opened && !zoom.zoomed) {
-                                zoom.reset()
-                                dismissZoom()
-                            }
                         }
                     }
-                    .pointerInput(index, zoom, pages.size) {
+                    .pointerInput(index, pages.size, flowScale > 1.01f) {
                         detectViewerTaps(
-                            isZoomed = { false },
+                            isZoomed = { flowScale > 1.01f },
                             hasPrev = { index > 0 },
                             hasNext = { index < pages.lastIndex },
                             onPrev = { scope.launch { listState.animateScrollToItem(index - 1) } },
                             onNext = { scope.launch { listState.animateScrollToItem(index + 1) } },
                             onTap = { toggleChrome() },
                             onDoubleTap = {
-                                zoom.zoomTo(2.5f)
-                                openZoom(index, zoom)
+                                applyScale(if (flowScale > 1.01f) 1f else 2f, window.width / 2f)
                             },
                         )
                     },
@@ -1404,53 +1346,6 @@ internal fun VerticalReader(
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 竖读放大层：全屏、Fit，与列表页共用同一份 [PageZoom]。
- * 缩回 1x（双击 / 捏合）或按返回键收起；放大层不参与跟手退出。
- */
-@Composable
-internal fun ZoomOverlay(
-    url: String,
-    thumbUrl: String?,
-    description: String,
-    lettering: String?,
-    ratio: Float,
-    zoom: PageZoom,
-    onMissed: (MangaPlan?) -> Unit,
-    onPageSize: (width: Int, height: Int) -> Unit,
-    onDismiss: () -> Unit,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    zoom.ratio = ratio
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        ZoomablePage(
-            zoom = zoom,
-            onTap = onTap,
-            onZoomedChange = { zoomed -> if (!zoomed) onDismiss() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            MangaPageImage(
-                url = url,
-                description = description,
-                lettering = lettering,
-                onMissed = onMissed,
-                onPageSize = onPageSize,
-                thumbUrl = thumbUrl,
-                scale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = zoom.scale
-                        scaleY = zoom.scale
-                        translationX = zoom.offset.x
-                        translationY = zoom.offset.y
-                    },
-            )
         }
     }
 }
@@ -1762,21 +1657,6 @@ internal fun viewerTapZone(x: Float, width: Float, hasPrev: Boolean, hasNext: Bo
     }
 }
 
-/**
- * 竖读页（FillWidth）和放大层（Fit）之间的初始缩放：高图在 Fit 下会缩到视口高度，
- * FillWidth 下是满宽；两者宽度比就是放大层该垫的倍数，宽图不垫（1）。
- */
-internal fun fillWidthAnchor(ratio: Float, viewport: IntSize): Float {
-    if (viewport.width <= 0 || viewport.height <= 0) return 1f
-    val w = viewport.width.toFloat()
-    val h = viewport.height.toFloat()
-    val safe = ratio.coerceIn(0.1f, 10f)
-    val fitWidth = minOf(w, h * safe)
-    if (fitWidth <= 0f) return 1f
-    return (w / fitWidth).coerceAtLeast(1f)
-}
-
-/** 按 [ContentScale.Fit] 居中算图片在容器里真正占的矩形（容器与宽/高比 → 同一坐标系的矩形）。 */
 internal fun fitImageRect(container: Rect, ratio: Float): Rect {
     if (container.width <= 0f || container.height <= 0f) return container
     val safe = ratio.coerceIn(0.05f, 20f)
