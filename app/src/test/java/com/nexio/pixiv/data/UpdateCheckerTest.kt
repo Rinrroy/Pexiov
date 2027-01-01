@@ -48,6 +48,27 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun mirrorCandidatesStayOnRegisteredHostsAndGithubReleases() {
+        val candidates = UpdateMirror.candidates(url, mirrored = true)
+        assertEquals(url, candidates.first())
+        assertEquals(UpdateMirror.prefixes.size + 1, candidates.size)
+        assertTrue(candidates.all { UpdateInstaller.allowed(it.toHttpUrl()) })
+        assertEquals(listOf(url), UpdateMirror.candidates(url, mirrored = false))
+        val valid = UpdateMirror.original("${UpdateMirror.prefixes.first()}$url".toHttpUrl())
+        assertEquals(url, valid.toString())
+        for (invalid in listOf(
+            "https://gh-proxy.org/https://github.com:444/Rinrroy/Pexiov/releases/download/v1.6.90/Pexiov-1.6.90.apk",
+            "https://gh-proxy.org/http://github.com/Rinrroy/Pexiov/releases/download/v1.6.90/Pexiov-1.6.90.apk",
+            "https://gh-proxy.org/https://evil.example/Rinrroy/Pexiov/releases/download/v1.6.90/Pexiov-1.6.90.apk",
+            "https://gh-proxy.org/https://github.com/Rinrroy/Pexiov/releases/download/v1.6.90/Pexiov-1.6.90.apk?x=1",
+            "https://evil.example/https://github.com/Rinrroy/Pexiov/releases/download/v1.6.90/Pexiov-1.6.90.apk",
+        )) {
+            assertFalse(UpdateInstaller.allowed(invalid.toHttpUrl()))
+            assertNull(UpdateMirror.original(invalid.toHttpUrl()))
+        }
+    }
+
+    @Test
     fun rejectsTruncatedOversizedAndCorruptTransfers() {
         val asset = requireNotNull(UpdateChecker.parseRelease(sample).asset)
         val output = ByteArrayOutputStream()

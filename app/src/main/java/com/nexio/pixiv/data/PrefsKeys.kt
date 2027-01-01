@@ -70,6 +70,8 @@ object PrefsKeys {
     const val ANNOUNCEMENT_SEEN = "announcement_seen_ids"
     const val AUTO_UPDATE_CHECK = "auto_update_check"
     const val UPDATE_REMINDER = "update_reminder"
+    /** 更新包下载是否按延迟自动走 GitHub 镜像（默认开）。 */
+    const val UPDATE_MIRROR = "update_mirror"
     /** 最近一次成功检查更新的日期（yyyy-MM-dd），同一天只自动查一次。 */
     const val UPDATE_LAST_CHECK_DATE = "update_last_check_date"
     /** 最近一次查到的 Release 缓存（更新页与启动提醒共用同一份）。 */

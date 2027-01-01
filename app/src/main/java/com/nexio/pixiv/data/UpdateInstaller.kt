@@ -11,6 +11,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -37,15 +38,21 @@ internal object UpdateInstaller {
             .build()
     }
 
-    internal fun allowed(url: HttpUrl): Boolean = url.isHttps && url.port == 443 &&
-        url.username.isEmpty() && url.password.isEmpty() && url.fragment == null &&
-        url.host in
-        setOf(
-            "github.com",
-            "release-assets.githubusercontent.com",
-            "objects.githubusercontent.com",
-            "github-releases.githubusercontent.com",
-        )
+    private val githubHosts = setOf(
+        "github.com",
+        "release-assets.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    )
+
+    /** 只放行 GitHub 直连 / 资源域，以及本应用登记的镜像前缀里包着的 GitHub Release 地址。 */
+    internal fun allowed(url: HttpUrl): Boolean {
+        if (!url.isHttps || url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null) {
+            return false
+        }
+        if (url.host in githubHosts) return true
+        return UpdateMirror.original(url)?.host == "github.com"
+    }
 
     internal fun copyVerified(input: InputStream, output: OutputStream, asset: UpdateAsset, progress: (Long) -> Unit) {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -67,8 +74,8 @@ internal object UpdateInstaller {
         }
     }
 
-    private suspend fun transfer(asset: UpdateAsset, temp: File, progress: (Int) -> Unit) {
-        var request = Request.Builder().url(asset.url)
+    private suspend fun transferFrom(source: String, asset: UpdateAsset, temp: File, progress: (Int) -> Unit) {
+        var request = Request.Builder().url(source)
             .header("User-Agent", "Pexiov").header("Accept-Encoding", "identity").build()
         repeat(5) {
             currentCoroutineContext().ensureActive()
@@ -135,14 +142,30 @@ internal object UpdateInstaller {
             check(folder.isDirectory || folder.mkdirs())
             val target = File(folder, "Pexiov-${info.version}.apk")
             val temp = File(context.cacheDir, "pexiov-download.part.apk")
+            // 直连与各镜像按 HEAD 延迟从快到慢依次尝试；某个来源失败（网络 / 校验）就换下一个。
+            val sources = UpdateMirror.ordered(
+                UpdateMirror.candidates(asset.url, mirrored = AppSettings.updateMirror),
+            )
+            var lastFailure: Exception? = null
             try {
-                transfer(asset, temp, progress)
-                ensureActive()
-                verifyPackage(context, temp, info)
-                ensureActive()
-                check(temp.renameTo(target))
-                folder.listFiles()?.filter { it != target && it.name.endsWith(".apk") }?.forEach { it.delete() }
-                target
+                for (source in sources) {
+                    ensureActive()
+                    try {
+                        transferFrom(source, asset, temp, progress)
+                        ensureActive()
+                        verifyPackage(context, temp, info)
+                        ensureActive()
+                        check(temp.renameTo(target))
+                        folder.listFiles()?.filter { it != target && it.name.endsWith(".apk") }?.forEach { it.delete() }
+                        return@withLock target
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Exception) {
+                        temp.delete()
+                        lastFailure = failure
+                    }
+                }
+                throw lastFailure ?: InvalidUpdate()
             } finally {
                 temp.delete()
             }
