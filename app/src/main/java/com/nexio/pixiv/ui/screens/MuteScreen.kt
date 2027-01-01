@@ -29,11 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.button.ButtonDefaults
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
+import com.haooz.nexioui.divider.HorizontalDivider
 import com.haooz.nexioui.icon.NexioIcons
 import com.haooz.nexioui.icon.extended.Show
 import com.haooz.nexioui.smalltitle.SmallTitle
@@ -47,6 +49,8 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.MuteEntry
 import com.nexio.pixiv.data.MuteKind
 import com.nexio.pixiv.data.MuteStore
+import com.nexio.pixiv.data.MuteTagPreset
+import com.nexio.pixiv.data.MuteTagPresets
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.TagCandidate
 import com.nexio.pixiv.data.TagGlossary
@@ -110,6 +114,9 @@ internal fun MuteScreen(onBack: () -> Unit) {
             }
             // 手动加标签只在「全部 / 标签」下出现
             if (filter == null || filter == MuteKind.TAG) {
+                item(key = "presets") {
+                    MuteTagPresetSection()
+                }
                 item(key = "manual-tag") {
                     ManualTagAdder()
                 }
@@ -158,6 +165,95 @@ private fun MuteFilterRow(
             )
         }
     }
+}
+
+/** 一键屏蔽标签：内置预设（我的屏蔽 / 扶她·伪娘 / GL·百合），点一下整组加入或移除。 */
+@Composable
+private fun MuteTagPresetSection() {
+    // 三张卡收成一块：标题 + 简短说明一行，每张卡只有一行状态 + 右侧开关按钮
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SmallTitle(text = muteText("一键屏蔽标签", "一鍵封鎖標籤", "One-tap tag mutes", "ワンタップミュート"))
+        Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) {
+            Column {
+                MuteTagPresets.all.forEachIndexed { index, preset ->
+                    if (index > 0) HorizontalDivider()
+                    MuteTagPresetRow(preset)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuteTagPresetRow(preset: MuteTagPreset) {
+    val entries = remember(preset) { preset.tags.mapNotNull(MuteEntry::tag) }
+    val mutedCount = remember(preset, MuteStore.version) { entries.count { MuteStore.contains(it) } }
+    val allMuted = entries.isNotEmpty() && mutedCount == entries.size
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            NexioText(
+                text = mutePresetTitle(preset.id),
+                style = NexioTheme.textStyles.body2,
+                fontWeight = FontWeight.SemiBold,
+            )
+            NexioText(
+                text = mutePresetSummary(preset.id) + " · " + muteText(
+                    "$mutedCount/${entries.size}",
+                    "$mutedCount/${entries.size}",
+                    "$mutedCount/${entries.size}",
+                    "$mutedCount/${entries.size}",
+                ),
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FlatTextButton(
+            text = if (allMuted) {
+                muteText("取消", "取消", "Unmute", "解除")
+            } else {
+                muteText("屏蔽", "封鎖", "Mute", "ミュート")
+            },
+            enabled = entries.isNotEmpty(),
+            onClick = { MuteStore.applyChanges(entries.associateWith { !allMuted }) },
+            colors = if (allMuted) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
+            minHeight = 36.dp,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            minWidth = 64.dp,
+        )
+    }
+}
+
+private fun mutePresetTitle(id: String): String = when (id) {
+    "bl" -> muteText("耽美 / BL", "耽美 / BL", "Tanbi / BL", "耽美 / BL")
+    "futanari" -> muteText("扶她 / 伪娘", "扶她 / 偽娘", "Futanari / Otokonoko", "ふたなり / 男の娘")
+    else -> muteText("GL / 百合", "GL / 百合", "GL / Yuri", "GL / 百合")
+}
+
+private fun mutePresetSummary(id: String): String = when (id) {
+    "bl" -> muteText(
+        "腐向、BL 与耽美一类",
+        "腐向、BL 與耽美一類",
+        "Yaoi / BL / tanbi tags",
+        "腐向け・BL・耽美系",
+    )
+    "futanari" -> muteText(
+        "扶她、伪娘一类",
+        "扶她、偽娘一類",
+        "Futanari / otokonoko tags",
+        "ふたなり・男の娘系",
+    )
+    else -> muteText(
+        "女女、百合类",
+        "女女、百合類",
+        "Girls' love / yuri tags",
+        "百合・ガールズラブ系",
+    )
 }
 
 /** 分类名（画师 / 标签 / 作品 / 小说），四语。 */
