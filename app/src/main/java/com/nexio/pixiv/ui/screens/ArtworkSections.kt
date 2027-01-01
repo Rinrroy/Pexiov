@@ -53,6 +53,7 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.commentRowFullBleed
+import com.nexio.pixiv.ui.components.formatCount
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -176,13 +177,15 @@ internal fun ArtworkDiscussion(
     collapsible: Boolean,
     onOpenAll: () -> Unit,
     onOpenUser: (Long) -> Unit,
+    /** 评论总数；>0 时标题显示「评论 N」，未知传 0。 */
+    commentTotal: Int = 0,
 ) {
     val colors = NexioTheme.colorScheme
     var open by remember(state, collapsible) { mutableStateOf(!collapsible) }
     val closed = state.closed
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ArtworkSectionHeader(
-            title = t(R.string.comments),
+            title = if (commentTotal > 0) t(R.string.comments_with_count, formatCount(commentTotal)) else t(R.string.comments),
             action = if (closed) null else t(R.string.all),
             onAction = if (closed) null else onOpenAll,
             expanded = if (collapsible) open else null,

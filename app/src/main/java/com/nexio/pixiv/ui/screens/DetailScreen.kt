@@ -560,6 +560,10 @@ private fun DetailContent(
                         onOpenAll = onOpenComments,
                         onOpenUser = onOpenUser,
                         collapsible = AppSettings.detailCommentsCollapsed,
+                        commentTotal = maxOf(
+                            detail.commentCount,
+                            if (inlineComments.loaded && !inlineComments.hasNext) inlineComments.items.size else 0,
+                        ),
                     )
                 }
 
@@ -997,6 +1001,7 @@ internal fun mergeIllustDetail(illust: Illust, d: Illust): Illust = d.copy(
     viewCount = d.viewCount.takeIf { it > 0 } ?: illust.viewCount,
     bookmarkCount = d.bookmarkCount.takeIf { it > 0 } ?: illust.bookmarkCount,
     likeCount = d.likeCount.takeIf { it > 0 } ?: illust.likeCount,
+    commentCount = d.commentCount.takeIf { it > 0 } ?: illust.commentCount,
     width = d.width.takeIf { it > 0 } ?: illust.width,
     height = d.height.takeIf { it > 0 } ?: illust.height,
     thumbUrl = when {

@@ -777,6 +777,7 @@
     <string name="tap_sticker_send_right_away">スタンプをタップするとすぐ送信できますにゃ。</string>
     <string name="stickers">スタンプ</string>
     <string name="comments">コメント</string>
+    <string name="comments_with_count">コメント %1$s</string>
     <string name="comment_sent">コメントを送信しましたにゃ。</string>
     <string name="couldnt_post_comment_try_again">コメントを送信できませんでした。後でもう一度お試しくださいにゃ。</string>
     <string name="sticker">スタンプ</string>
