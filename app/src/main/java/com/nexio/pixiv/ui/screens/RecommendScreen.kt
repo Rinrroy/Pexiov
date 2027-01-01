@@ -133,15 +133,13 @@ fun RecommendScreen(
 
     val surface = NexioTheme.colorScheme.surface
 
-    val followedIds = rememberFollowedIds()
-    val followedActive = followedIds != null
     // 当前分类的数据：插画 / 漫画共用一份取数，小说单独一份
     val items = when (tab) {
-        0 -> rememberVisibleWorks(viewModel.items, followed = true)
-        1 -> rememberVisibleWorks(viewModel.mangaItems, followed = true)
+        0 -> rememberVisibleWorks(viewModel.items)
+        1 -> rememberVisibleWorks(viewModel.mangaItems)
         else -> emptyList()
     }
-    val shownNovels = if (tab == 2) rememberVisibleNovels(viewModel.novels, followed = true) else emptyList()
+    val shownNovels = if (tab == 2) rememberVisibleNovels(viewModel.novels) else emptyList()
     val loading = when (tab) {
         0 -> viewModel.loading
         1 -> viewModel.mangaLoading
@@ -184,7 +182,7 @@ fun RecommendScreen(
     }
     // R-18 限制等过滤把整页滤空时自动往后补页，直到屏上有可见内容
     AutoRefillWhenHidden(
-        key = listOf(tab, account, followedIds),
+        key = listOf(tab, account),
         rawCount = when (tab) {
             0 -> viewModel.items.size
             1 -> viewModel.mangaItems.size
@@ -192,16 +190,8 @@ fun RecommendScreen(
         },
         shownCount = if (tab == 2) shownNovels.size else items.size,
         canLoadMore = loaded && !loading && !loadingMore && !refreshing && !endReached && error == null && !viewModel.moreFailed,
-        fillPage = followedActive,
         onLoadMore = viewModel::loadMore,
     )
-    val canManualRefill = followedActive && loaded && !loading && !loadingMore && !refreshing &&
-        !endReached && error == null
-    val manualRefillAction: (@Composable () -> Unit)? = if (canManualRefill && empty) {
-        { FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMore) }
-    } else {
-        null
-    }
     val stateContent: @Composable () -> Unit = {
         when {
             loading || (error == null && !loaded) || (empty && loadingMore) -> LoadingNote()
@@ -212,10 +202,6 @@ fun RecommendScreen(
                     else -> viewModel.loadNovels()
                 }
             }
-            followedActive -> EmptyState(
-                text = t(if (followedIds.isEmpty()) R.string.followed_only_empty_hint else R.string.followed_only_no_matches),
-                action = manualRefillAction,
-            )
             tab == 2 -> EmptyState(t(R.string.local_ui_0060))
             else -> EmptyState(t(R.string.local_ui_0058))
         }
@@ -293,7 +279,7 @@ fun RecommendScreen(
                             }
                         }
                         if (!empty) item(key = "recommend-footer") {
-                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed, canManualRefill)
+                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 } else {
@@ -347,7 +333,7 @@ fun RecommendScreen(
                             }
                         }
                         if (!empty) item(key = "recommend-footer", span = StaggeredGridItemSpan.FullLine) {
-                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed, canManualRefill)
+                            RecommendFooter(viewModel::loadMore, endReached, viewModel.moreFailed)
                         }
                     }
                 }
@@ -400,7 +386,6 @@ private fun RecommendFooter(
     loadMore: () -> Unit,
     endReached: Boolean,
     failed: Boolean,
-    manualMore: Boolean = false,
 ) {
     when {
         failed -> Box(
@@ -418,9 +403,5 @@ private fun RecommendFooter(
                 color = NexioTheme.colorScheme.onSurfaceVariant,
             )
         }
-        manualMore -> Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) { FlatTextButton(text = t(R.string.load_more), onClick = loadMore) }
     }
 }

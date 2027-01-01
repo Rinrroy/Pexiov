@@ -187,15 +187,24 @@ fun IllustTile(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (!dense) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(if (dense) 3.dp else 4.dp),
+                        ) {
                             NexioText(
                                 text = illust.userName,
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp,
+                                fontSize = if (dense) 10.sp else 12.sp,
+                                lineHeight = if (dense) 13.sp else 15.sp,
                                 color = muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            FollowedArtistMark(
+                                illust.userId,
+                                size = if (dense) 11.dp else 14.dp,
+                                onCover = true,
                             )
                         }
                         if (illust.bookmarkCount > 0) {

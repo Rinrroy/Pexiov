@@ -16,7 +16,6 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.WorkKind
-import com.nexio.pixiv.data.followedIdsFor
 import com.nexio.pixiv.ui.AutoRefillPolicy
 
 /** 仅复用已提交且前缀逐项相同的快照。刷新、重排或过滤条件变化时全量计算。 */
@@ -42,19 +41,20 @@ private fun <T> FilterSnapshot<T>.filterPage(items: List<T>, filter: (List<T>) -
     return result
 }
 
-/** 当前生效的已关注画师 ID 集合；未开启开关、未登录或尚未同步当前账号时为 null（不过滤）。 */
+/** 当前登录账号已同步的已关注画师 ID 集合；未登录或尚未同步时为 null。 */
 @Composable
-internal fun rememberFollowedIds(): Set<Long>? = followedIdsFor(
-    enabled = AppSettings.followedOnly,
-    loggedIn = AuthManager.isLoggedIn,
-    accountId = AuthManager.userId,
-    cacheOwner = FollowedArtistsStore.owner,
-    cacheIds = FollowedArtistsStore.ids,
-)
+internal fun rememberFollowedIds(): Set<Long>? {
+    val loggedIn = AuthManager.isLoggedIn
+    val account = AuthManager.userId
+    val owner = FollowedArtistsStore.owner
+    val ids = FollowedArtistsStore.ids
+    return remember(loggedIn, account, owner, ids) {
+        if (loggedIn && account > 0L && owner == account) ids else null
+    }
+}
 
 @Composable
-internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null, followed: Boolean = false): List<Illust> {
-    val followedIds = rememberFollowedIds().takeIf { followed }
+internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null): List<Illust> {
     val cache = remember(
         kind,
         MuteStore.version,
@@ -62,21 +62,18 @@ internal fun rememberVisibleWorks(works: List<Illust>, kind: Int? = null, follow
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
-        followedIds,
     ) {
         FilterSnapshot<Illust>()
     }
     return cache.filterPage(works) { page ->
         val visible = ContentFilter.visible(page)
-        val byKind = if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
-        if (followedIds == null) byKind else byKind.filter { it.userId in followedIds }
+        if (kind == null) visible else visible.filter { WorkKind.accepts(kind, it) }
     }
 }
 
 /** 推荐、动态、作者页的小说也走完整内容过滤（分级 \/ AI \/ 屏蔽）；作者页按主页 ID 判屏蔽。 */
 @Composable
-internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null, followed: Boolean = false): List<Novel> {
-    val followedIds = rememberFollowedIds().takeIf { followed }
+internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null): List<Novel> {
     val cache = remember(
         MuteStore.version,
         authorId,
@@ -84,13 +81,11 @@ internal fun rememberVisibleNovels(novels: List<Novel>, authorId: Long? = null, 
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
-        followedIds,
     ) {
         FilterSnapshot<Novel>()
     }
     return cache.filterPage(novels) { page ->
-        val visible = if (authorId == null) ContentFilter.visibleNovels(page) else ContentFilter.visibleNovels(page, authorId)
-        if (followedIds == null) visible else visible.filter { it.userId in followedIds }
+        if (authorId == null) ContentFilter.visibleNovels(page) else ContentFilter.visibleNovels(page, authorId)
     }
 }
 
@@ -139,8 +134,7 @@ internal fun OnR18FeedModeChange(onChange: () -> Unit) {
 
 /** 动态页关注者条目：翻页只增量过滤新追加的一段，避免触底加载时把累计条目全量重算。 */
 @Composable
-internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int, followed: Boolean = false): List<FeedEntry> {
-    val followedIds = rememberFollowedIds().takeIf { followed }
+internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int): List<FeedEntry> {
     val cache = remember(
         kind,
         MuteStore.version,
@@ -148,12 +142,10 @@ internal fun rememberVisibleEntries(entries: List<FeedEntry>, kind: Int, followe
         AppSettings.r18gEnabled,
         AppSettings.r18Scope,
         AppSettings.showAi,
-        followedIds,
     ) {
         FilterSnapshot<FeedEntry>()
     }
     return cache.filterPage(entries) { page ->
-        val visible = ContentFilter.visibleEntries(page).filter { WorkKind.accepts(kind, it.work) }
-        if (followedIds == null) visible else visible.filter { it.work.userId in followedIds }
+        ContentFilter.visibleEntries(page).filter { WorkKind.accepts(kind, it.work) }
     }
 }

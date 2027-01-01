@@ -572,16 +572,6 @@
     <string name="filtered_r18_only">目前「R-18 限制」為「僅 R-18」，要看到全年齡作品請到設定改成「全部」</string>
     <string name="filtered_ai">本頁作品都是 AI 作品，開啟「顯示 AI 作品」才會顯示</string>
     <string name="filtered_muted">本頁作品被遮蔽規則隱藏了，可以去「遮蔽管理」裡看看</string>
-    <string name="followed_only_filter">只看已追蹤畫師</string>
-    <string name="followed_only_summary">開啟後僅顯示已追蹤畫師的作品</string>
-    <string name="followed_only_summary_count">僅顯示已追蹤的 %1$d 位畫師的作品</string>
-    <string name="followed_only_login_hint">登入後可使用</string>
-    <string name="followed_only_syncing">正在同步追蹤畫師…</string>
-    <string name="followed_only_sync_failed">追蹤畫師同步失敗，請重試</string>
-    <string name="followed_only_sync_failed_cached">同步失敗，正在使用上次的 %1$d 位畫師</string>
-    <string name="followed_only_empty_hint">還沒有追蹤任何畫師</string>
-    <string name="followed_only_no_matches">目前列表暫無已追蹤畫師的作品</string>
-    <string name="followed_only_retry">重試</string>
     <string name="manga_translation">漫畫翻譯</string>
     <string name="this_ugoira_already_downloads">這個動圖已在下載記錄中</string>
     <string name="animated_gif">動圖 GIF</string>

@@ -113,13 +113,20 @@ fun NovelCard(
                     )
                     NovelLikeButton(novel)
                 }
-                NexioText(
-                    text = novel.userName,
-                    style = NexioTheme.textStyles.footnote2,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    NexioText(
+                        text = novel.userName,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = NexioTheme.textStyles.footnote2,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FollowedArtistMark(novel.userId, size = 13.dp)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NovelMetaBadge(
                         text = novel.charLabel.ifEmpty { "— " + t(R.string.chars) },

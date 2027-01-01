@@ -169,6 +169,7 @@ fun AuthorRow(
         name = userName,
         avatarUrl = avatar,
         subtitle = if (userId > 0) "UID $userId" else t(R.string.unknown_uid),
+        markUserId = userId,
         modifier = modifier.quietClick(enabled = userId > 0) { onOpenUser(userId) },
     ) {
         FollowButton(userId = userId)

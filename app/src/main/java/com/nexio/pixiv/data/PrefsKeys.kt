@@ -165,8 +165,6 @@ object PrefsKeys {
     const val SAVE_ORDER = "save_order"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
-    /** 浏览列表只看已关注画师的开关。 */
-    const val FOLLOWED_ONLY = "followed_only"
     const val FOLLOWED_OWNER = "owner"
     const val FOLLOWED_IDS = "ids"
     const val FOLLOWED_SYNCED_AT = "synced_at"
