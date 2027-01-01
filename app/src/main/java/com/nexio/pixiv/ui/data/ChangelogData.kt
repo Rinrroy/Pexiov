@@ -15,6 +15,11 @@ internal data class ChangelogEntry(
 
 internal val changelogData: List<ChangelogEntry> = listOf(
     ChangelogEntry(
+        version = "v1.7.1.6",
+        date = "2027-01-02",
+        changes = R.array.changelog_1_7_1_6,
+    ),
+    ChangelogEntry(
         version = "v1.7.1.5",
         date = "2027-01-02",
         changes = R.array.changelog_1_7_1_5,
