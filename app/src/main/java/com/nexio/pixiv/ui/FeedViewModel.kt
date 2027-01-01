@@ -65,6 +65,8 @@ class FeedViewModel(
         private set
     internal var manualMore by mutableStateOf(false)
         private set
+    /** 追更页签当前看的是不是小说（false = 漫画/插画系列）。 */
+    internal var shelfNovel by mutableStateOf(false)
     private var request: Job? = null
 
     // ── 关注者 · 小说（v1/novel/follow） ────────────────────
