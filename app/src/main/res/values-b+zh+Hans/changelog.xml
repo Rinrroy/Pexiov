@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_4">
+        <item>标签屏蔽支持 * 通配符（前缀、后缀或中间任意位置），解除屏蔽页新增一键屏蔽预设：耽美 / BL、扶她 / 伪娘、GL / 百合。</item>
+        <item>本地功能新增「本地追更」开关：关闭后追更列表只读 pixiv 云端追更，可在列表卡片上直接取消追更；本地追更架与「我的」页系列追更入口隐藏。</item>
+        <item>关闭本地功能后，「喜欢按键」菜单隐藏「本地喜欢」，点按爱心默认按公开收藏同步到 pixiv 云端收藏。</item>
+        <item>关闭本地功能后，爱心状态直接同步自 pixiv 云端收藏（公开 + 私密），不再在本地记录点击，旧记录会清掉。</item>
+    </string-array>
     <string-array name="changelog_1_7_1_3">
         <item>下载页的下载记录现在可以点开直接进入作品详情。</item>
         <item>评论区标题显示评论数量，每条评论都能点「翻译 / 看原文」。</item>
