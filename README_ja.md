@@ -172,7 +172,7 @@ unset PEXIOV_STOREPASS
 NexioUI と SoftGlass の公開版を JitPack から取得します。詳細ページのモーフ遷移はライブラリ公式の形変 API（`rememberMorphTransition` / `MorphOverlayPage` / `LiveMirroredMorphBackdrop` と `morphSourceExclusion`）、予測戻るは `rememberNavigationBack` / `NexioNavStack.predictiveBackEnabled` / `LocalNexioPredictiveBackEnabled` に統一しています。
 
 - AGP 9.5.3 · Kotlin 2.5 · Compose BOM 2026.12.00 · minSdk 33 · compileSdk 37.2
-- NexioUI 0.2.5、SoftGlass 0.1.15、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
+- NexioUI 0.2.6、SoftGlass 0.1.16、OkHttp、Gson、Coil、Palette、Miuix、pixiv-premium-session
 
 借用と PixShaft データ API はどちらも上流に直接接続します（借用は pixshaft.com、データは open.pixshaft.com）。開発者用の認証情報はビルド時に `local.properties` / 環境変数 `PIXSHAFT_CLIENT_ID` / `PIXSHAFT_CLIENT_SECRET` から注入されアプリに埋め込まれます（作者と確認済み）。認証情報のないビルドでは借用せず、非会員の人気順検索は人気プレビュー先頭 30 件に直接フォールバックします（上流の制限は 1 端末あたり 5 時間に 5 回）。注意：共有セッションを借りると pixiv アカウントの UID と検索キーワードが pixshaft.com に送信されます（匿名統計ではありません）。詳しくはアプリ内プライバシーポリシー第 5 節をご覧ください。
 
