@@ -85,6 +85,21 @@ class PageZoomTest {
     }
 
     @Test
+    fun tapZoneSplitsEdgesFromCenter() {
+        // 左三成上一页、右三成下一页、中间切顶栏
+        assertEquals(ViewerTapZone.PREV, viewerTapZone(10f, 1000f, hasPrev = true, hasNext = true))
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(500f, 1000f, hasPrev = true, hasNext = true))
+        assertEquals(ViewerTapZone.NEXT, viewerTapZone(950f, 1000f, hasPrev = true, hasNext = true))
+        // 边界：恰好 30% 与 70% 归中间
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(300f, 1000f, hasPrev = true, hasNext = true))
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(700f, 1000f, hasPrev = true, hasNext = true))
+        // 首页点左边、末页点右边退回切顶栏；宽度无效也按切顶栏
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(10f, 1000f, hasPrev = false, hasNext = true))
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(950f, 1000f, hasPrev = true, hasNext = false))
+        assertEquals(ViewerTapZone.CHROME, viewerTapZone(10f, 0f, hasPrev = true, hasNext = true))
+    }
+
+    @Test
     fun resetClearsScaleAndOffset() {
         val zoom = zoomed()
         zoom.panBy(Offset(100f, 100f))
