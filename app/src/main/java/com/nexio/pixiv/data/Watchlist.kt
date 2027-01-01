@@ -17,6 +17,8 @@ internal data class WatchSeries(
     val ref: SeriesRef,
     val latest: SeriesLatest? = null,
     val authorId: Long = 0L,
+    /** 系列详情读取失败：作品可能已被删除或隐藏，卡片上标成无法读取。 */
+    val unavailable: Boolean = false,
 )
 
 /** 云端追更列表的一页：系列 id、总数和最大页码。 */
@@ -258,6 +260,7 @@ internal object WatchlistApi {
                 ref = SeriesRef(ref.id, page?.ref?.title.orEmpty(), novel = ref.novel),
                 latest = page?.latest?.summary,
                 authorId = page?.authorId ?: 0L,
+                unavailable = page == null,
             )
         }
         return out
