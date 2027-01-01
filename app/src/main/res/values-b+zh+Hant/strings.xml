@@ -251,6 +251,8 @@
     <string name="let_me_check_new_chapters">看看有沒有新篇喵…</string>
     <string name="check_again">重新檢查更新</string>
     <string name="check_updates">檢查更新</string>
+    <string name="series_unavailable">無法讀取</string>
+    <string name="series_unavailable_hint">作品可能已被刪除或隱藏</string>
     <string name="latest_chapter_unavailable">目前沒有可顯示的最新篇</string>
     <string name="latest_chapter_read">最新篇已讀</string>
     <string name="i_couldnt_refresh_this_time">這次沒更新成功，先看看上次的紀錄吧</string>

@@ -864,48 +864,39 @@ private fun SeriesShelfSummary(
 private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit) {
     val kind = I18n.t(if (row.ref.novel) R.string.novel else R.string.manga)
     val status = when {
-        row.latest == null -> I18n.t(R.string.latest_chapter_unavailable)
+        row.latest == null -> I18n.t(R.string.series_unavailable)
         row.unread -> I18n.t(R.string.latest_chapter_unread)
         else -> I18n.t(R.string.latest_chapter_read)
     }
     Card(
         onClick = { onOpenSeries(row.ref) },
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SeriesCoverThumb(
-                url = row.latest?.coverUrl.orEmpty(),
-                modifier = Modifier.width(58.dp).height(76.dp),
+        // 追更列表卡片去掉封面、统一三行单行文本：可读与无法读取的卡片高度一致。
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            NexioText(
+                text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
+                style = NexioTheme.textStyles.footnote2,
+                color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                NexioText(
-                    text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
-                    style = NexioTheme.textStyles.footnote2,
-                    color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                NexioText(
-                    text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
-                    style = NexioTheme.textStyles.body1,
-                    color = NexioTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                row.latest?.let { latest ->
-                    NexioText(
-                        text = latest.title.ifBlank { "#${latest.id}" },
-                        style = NexioTheme.textStyles.footnote2,
-                        color = NexioTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            NexioText(
+                text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
+                style = NexioTheme.textStyles.body1,
+                color = NexioTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NexioText(
+                text = row.latest?.title?.ifBlank { "#${row.latest?.id}" }
+                    ?: I18n.t(R.string.series_unavailable_hint),
+                style = NexioTheme.textStyles.footnote2,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -956,49 +947,52 @@ private fun CloudWatchCard(
     Card(
         onClick = { onOpenSeries(series.ref) },
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SeriesCoverThumb(
-                url = series.latest?.coverUrl.orEmpty(),
-                modifier = Modifier.width(58.dp).height(76.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NexioText(
                     text = "$kind  ·  ${I18n.t(R.string.series_cloud_watch)}",
                     style = NexioTheme.textStyles.footnote2,
                     color = color,
-                )
-                NexioText(
-                    text = series.ref.title.ifBlank { "$fallback #${series.ref.id}" },
-                    style = NexioTheme.textStyles.body1,
-                    color = NexioTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                series.latest?.let { latest ->
-                    val tail = if (latest.date.isNotBlank()) " · ${latest.date.take(10)}" else ""
-                    NexioText(
-                        text = latest.title.ifBlank { "#${latest.id}" } + tail,
-                        style = NexioTheme.textStyles.footnote2,
-                        color = color,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (onUnwatch != null) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        FlatTextButton(
-                            text = I18n.t(R.string.unfollow_series),
-                            onClick = onUnwatch,
-                            minHeight = 34.dp,
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                NexioText(
+                    text = if (series.unavailable) {
+                        I18n.t(R.string.series_unavailable)
+                    } else {
+                        series.ref.title.ifBlank { "$fallback #${series.ref.id}" }
+                    },
+                    style = NexioTheme.textStyles.body1,
+                    color = if (series.unavailable) color else NexioTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val latest = series.latest
+                val tail = if (latest != null && latest.date.isNotBlank()) " · ${latest.date.take(10)}" else ""
+                NexioText(
+                    text = when {
+                        series.unavailable -> I18n.t(R.string.series_unavailable_hint)
+                        latest != null -> latest.title.ifBlank { "#${latest.id}" } + tail
+                        else -> I18n.t(R.string.latest_chapter_unavailable)
+                    },
+                    style = NexioTheme.textStyles.footnote2,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onUnwatch != null) {
+                FlatTextButton(
+                    text = I18n.t(R.string.unfollow_series),
+                    onClick = onUnwatch,
+                    minHeight = 34.dp,
+                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
     }

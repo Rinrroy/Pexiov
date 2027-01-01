@@ -355,30 +355,32 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 }
             }
             items(kindRows, key = { it.key }) { row ->
-                Row(
-                    modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
+                val status = when {
+                    row.latest == null -> t(R.string.series_unavailable)
+                    row.unread -> t(R.string.latest_chapter_unread)
+                    else -> t(R.string.latest_chapter_read)
+                }
+                val issue = issues[row.key]
+                // 去掉封面、固定三行单行文本，让无法读取与可读的追更卡片高度一致。
+                Column(
+                    modifier = Modifier.seriesShelfTile { onOpenSeries(row.ref) },
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SeriesCoverThumb(
-                        url = row.latest?.coverUrl.orEmpty(),
-                        modifier = Modifier.width(58.dp).height(76.dp),
+                    SeriesCaption(
+                        "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
+                        row.unread,
+                        maxLines = 1,
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
-                        val status = when {
-                            row.latest == null -> t(R.string.latest_chapter_unavailable)
-                            row.unread -> t(R.string.latest_chapter_unread)
-                            else -> t(R.string.latest_chapter_read)
-                        }
-                        SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
-                        SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
-                        row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
-                        issues[row.key]?.let { reason ->
-                            SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
-                            SeriesCaption(reason)
-                        }
-                    }
+                    SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" }, maxLines = 1)
+                    SeriesCaption(
+                        when {
+                            issue != null -> "${t(R.string.i_couldnt_refresh_this_time)} · $issue"
+                            row.latest != null -> row.latest.title.ifBlank { "#${row.latest.id}" }
+                            else -> t(R.string.series_unavailable_hint)
+                        },
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -447,43 +449,33 @@ private fun Modifier.seriesTile(onClick: () -> Unit) = fillMaxWidth()
     .clickable(onClick = onClick)
     .padding(14.dp)
 
+/** 追更列表的紧凑卡片：去掉封面后上下内边距收紧。 */
 @Composable
-private fun SeriesTitle(text: String) {
+private fun Modifier.seriesShelfTile(onClick: () -> Unit) = fillMaxWidth()
+    .continuousClip(20.dp)
+    .background(NexioTheme.colorScheme.surfaceContainer)
+    .clickable(onClick = onClick)
+    .padding(horizontal = 14.dp, vertical = 10.dp)
+
+@Composable
+private fun SeriesTitle(text: String, maxLines: Int = 2) {
     // 显式取主题 onSurface：卡片是自绘底色块、不在 Material Surface 里，默认文字色会是黑色。
     NexioText(
         text = text,
         style = NexioTheme.textStyles.body1,
         color = NexioTheme.colorScheme.onSurface,
-        maxLines = 2,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** 追更架封面的统一小缩略图：有图显示封面，没图用主题占位底色，不撑出多余留白。 */
 @Composable
-internal fun SeriesCoverThumb(url: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.continuousClip(9.dp).background(NexioTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (url.isNotBlank()) {
-            AsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SeriesCaption(text: String, highlight: Boolean = false) {
+private fun SeriesCaption(text: String, highlight: Boolean = false, maxLines: Int = 3) {
     NexioText(
         text = text,
         color = if (highlight) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurface.copy(alpha = 0.64f),
         style = NexioTheme.textStyles.footnote1,
-        maxLines = 3,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }
