@@ -155,13 +155,20 @@ private fun IllustCardBody(
                 )
                 if (favorites != null) WorkHeart(illust, favorites, Modifier.size(44.dp))
             }
-            NexioText(
-                illust.userName,
-                style = NexioTheme.textStyles.footnote1,
-                color = secondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                NexioText(
+                    illust.userName,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = NexioTheme.textStyles.footnote1,
+                    color = secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FollowedArtistMark(illust.userId)
+            }
             if (illust.tags.isNotEmpty()) {
                 NexioText(
                     illust.tags.take(3).joinToString("  ") { "#$it" },

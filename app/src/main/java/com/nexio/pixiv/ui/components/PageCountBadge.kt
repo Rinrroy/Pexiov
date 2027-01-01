@@ -24,15 +24,15 @@ internal fun pageCountBadgeLabel(pageCount: Int): String? = pageCount.takeIf { i
 internal fun PageCountBadge(pageCount: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
     val label = pageCountBadgeLabel(pageCount) ?: return
     val badgeModifier = modifier
-        .background(Color.Black.copy(alpha = if (compact) 0.56f else 0.52f), ContinuousCapsule)
-        .padding(horizontal = if (compact) 5.dp else 7.dp, vertical = if (compact) 1.dp else 2.dp)
+        .background(Color.Black.copy(alpha = if (compact) 0.6f else 0.52f), ContinuousCapsule)
+        .padding(horizontal = if (compact) 6.dp else 7.dp, vertical = 2.dp)
     if (compact) {
         NexioText(
             text = label,
             modifier = badgeModifier,
             color = Color.White,
-            fontSize = 10.sp,
-            lineHeight = 13.sp,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
             maxLines = 1,
         )
     } else {

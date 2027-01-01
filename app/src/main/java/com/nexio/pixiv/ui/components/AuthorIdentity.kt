@@ -104,6 +104,8 @@ internal fun AuthorIdentity(
     modifier: Modifier = Modifier,
     avatarSize: Dp = 46.dp,
     subtitleLines: Int = 1,
+    /** 作者 uid：>0 且当前账号已关注时在名字旁打 ✓。 */
+    markUserId: Long = 0L,
     trailing: @Composable () -> Unit = {},
 ) {
     val displayName = name.ifBlank { t(R.string.anonymous) }
@@ -114,13 +116,20 @@ internal fun AuthorIdentity(
     ) {
         AuthorAvatar(displayName, avatarUrl, avatarSize)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            NexioText(
-                text = displayName,
-                style = NexioTheme.textStyles.body1,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                NexioText(
+                    text = displayName,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = NexioTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (markUserId > 0L) FollowedArtistMark(markUserId, size = 15.dp)
+            }
             if (subtitle.isNotBlank()) {
                 NexioText(
                     text = subtitle,
