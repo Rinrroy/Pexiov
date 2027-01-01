@@ -53,7 +53,7 @@ class R18RecommendTest {
     }
 
     @Test
-    fun top_illust_keeps_recommend_order_then_ranking_without_duplicates() {
+    fun top_illust_keeps_recommend_only_and_leaves_ranking_out_when_recommend_exists() {
         val body = """
             {"error":false,"body":{"page":{
               "recommend":{"ids":["101"],"details":{}},
@@ -62,10 +62,11 @@ class R18RecommendTest {
             },"thumbnails":{"illust":[
               {"id":"101","title":"a","illustType":0,"xRestrict":1,"url":"u1","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1},
               {"id":"102","title":"b","illustType":0,"xRestrict":1,"url":"u2","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1},
-              {"id":"103","title":"c","illustType":0,"xRestrict":1,"url":"u3","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1}
+              {"id":"103","title":"c","illustType":1,"xRestrict":1,"url":"u3","tags":[],"userId":"1","userName":"n","width":1,"height":1,"pageCount":1,"createDate":"","aiType":1}
             ]}}}
         """.trimIndent()
-        assertEquals(listOf(101L, 102L, 103L), R18Recommend.parseTopIllust(body).map { it.id })
+        // 推荐区有内容时只保留「为你推荐 + 按标签推荐」，排行条目（103）不混进来
+        assertEquals(listOf(101L, 102L), R18Recommend.parseTopIllust(body).map { it.id })
     }
 
     @Test

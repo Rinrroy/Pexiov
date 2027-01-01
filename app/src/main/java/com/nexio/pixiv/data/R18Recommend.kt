@@ -72,20 +72,23 @@ internal object R18Recommend {
     // ── 纯解析（JVM 可单测）──────────────────────────────────────────
 
     /**
-     * 插画：`page.recommend.ids` + `page.recommendByTag[].ids` + `page.ranking.items[].id`，按序去重。
-     * 推荐区可能为空（实测账号开了 R-18 浏览也会空），这时用同一页的 R-18 榜兜底，免得一条都没有。
+     * 插画：只取真正的推荐区 `page.recommend.ids` + `page.recommendByTag[].ids`，按序去重。
+     *
+     * 同页的 `page.ranking.items` 不再混进来：以前把它拼在后面，结果「R-18 推荐」整块都是排行。
+     * 只有推荐区完全为空（没登录网页或官方没给推荐）时才用同一页的 R-18 榜兜底，免得一条都没有。
      */
     internal fun parseTopIllust(body: String): List<Illust> {
         val root = rootOf(body) ?: return emptyList()
         val page = bodyOf(root)?.get("page")
-        val ids = buildList {
-            addAll(idsOf(page?.takeIf { it.isJsonObject }?.asJsonObject?.get("recommend")))
-            page?.takeIf { it.isJsonObject }?.asJsonObject?.get("recommendByTag")
+        val pageObj = page?.takeIf { it.isJsonObject }?.asJsonObject
+        val recommended = buildList {
+            addAll(idsOf(pageObj?.get("recommend")))
+            pageObj?.get("recommendByTag")
                 ?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { entry ->
                     addAll(idsOf(entry.takeIf { it.isJsonObject }?.asJsonObject))
                 }
-            addAll(rankIds(page?.takeIf { it.isJsonObject }?.asJsonObject?.get("ranking")))
         }.distinct()
+        val ids = recommended.ifEmpty { rankIds(pageObj?.get("ranking")).distinct() }
         return mapIllusts(root, ids)
     }
 

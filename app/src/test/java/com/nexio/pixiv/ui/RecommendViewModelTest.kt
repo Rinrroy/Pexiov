@@ -208,7 +208,7 @@ class RecommendViewModelTest {
     }
 
     @Test
-    fun r18OnlyIllustFeedDoesNotCallAppApiRecommendAndPagesThroughR18Ranking() {
+    fun r18OnlyIllustFeedShowsOfficialRecommendFirstThenPagesThroughR18Ranking() {
         val previous = com.nexio.pixiv.data.AppSettings.r18Scope
         val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
         com.nexio.pixiv.data.AppSettings.r18Enabled = false
@@ -239,9 +239,10 @@ class RecommendViewModelTest {
             )
             vm.selectTab(0)
             assertEquals(0, recommendedCalls)
-            assertEquals(listOf(9L, 10L), vm.items.map { it.id })
+            // 首屏只有官网 R-18 推荐，没有混入排行
+            assertEquals(listOf(9L), vm.items.map { it.id })
+            assertTrue(queries.isEmpty())
             assertFalse(vm.endReached)
-            assertEquals(listOf(com.nexio.pixiv.data.RankingMode.DAILY_R18 to 1), queries)
             vm.loadMore()
             assertEquals(listOf(9L, 10L, 11L), vm.items.map { it.id })
             assertTrue(vm.endReached)
@@ -249,6 +250,45 @@ class RecommendViewModelTest {
             // 查询用尽后不再请求
             vm.loadMore()
             assertEquals(com.nexio.pixiv.data.R18IllustFeed.queries.size, queries.size)
+        } finally {
+            com.nexio.pixiv.data.AppSettings.r18Scope = previous
+            com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
+        }
+    }
+
+    @Test
+    fun r18OnlyIllustFeedFallsBackToRankingWhenOfficialRecommendIsEmpty() {
+        val previous = com.nexio.pixiv.data.AppSettings.r18Scope
+        val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
+        com.nexio.pixiv.data.AppSettings.r18Enabled = false
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.R18_ONLY.id
+        try {
+            fun r18(id: Long) = Illust(1, id, "r$id", "", id, emptyList(), 1, 1, 0, "", xRestrict = 1)
+            val queries = mutableListOf<Pair<com.nexio.pixiv.data.RankingMode, Int>>()
+            val vm = RecommendViewModel(
+                account = { 1L },
+                illustrations = { page(1) },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { emptyList() },
+                r18Ranking = { mode, p, _ ->
+                    queries += mode to p
+                    when {
+                        mode == com.nexio.pixiv.data.RankingMode.DAILY_R18 && p == 1 -> listOf(r18(9), r18(10))
+                        mode == com.nexio.pixiv.data.RankingMode.DAILY_R18 && p == 2 -> listOf(r18(11))
+                        else -> emptyList()
+                    }
+                },
+                scope = scope,
+            )
+            vm.selectTab(0)
+            // 官网推荐为空时用 R-18 排行第 1 页兜底
+            assertEquals(listOf(9L, 10L), vm.items.map { it.id })
+            assertEquals(listOf(com.nexio.pixiv.data.RankingMode.DAILY_R18 to 1), queries)
+            vm.loadMore()
+            assertEquals(listOf(9L, 10L, 11L), vm.items.map { it.id })
+            assertTrue(vm.endReached)
         } finally {
             com.nexio.pixiv.data.AppSettings.r18Scope = previous
             com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled

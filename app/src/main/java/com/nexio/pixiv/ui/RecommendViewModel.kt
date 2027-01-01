@@ -249,23 +249,27 @@ class RecommendViewModel internal constructor(
     private fun r18OnlyIllust(): Boolean = R18Scope.fromId(AppSettings.r18Scope) == R18Scope.R18_ONLY
 
     /**
-     * 仅 R-18 口径的插画首屏：官网 R-18 推荐（没登录网页就为空）与 app-api R-18 日榜并发拉。
-     * 两路都失败才算首屏失败；排行榜第 1 页成功消费后，续页从第 2 页接着往下。
+     * 仅 R-18 口径的插画首屏：以官网 R-18 推荐（为你推荐 + 按标签推荐）为主，排行只拿来兜底。
+     *
+     * 官网 R-18 推荐为空或失败时才用 app-api R-18 日榜第 1 页兜底（此时续页从第 2 页接着走）；
+     * 推荐有内容时续页从查询列表的第 1 个开始，避免把首屏又变成一整页排行。
      */
     private suspend fun loadR18IllustFirstPage(): RecommendBatch = coroutineScope {
-        val officialTask = async { r18Result { r18Illusts() } }
-        val rankingTask = async {
-            R18IllustFeed.queries.firstOrNull()?.let { query -> r18Result { r18Ranking(query.mode, query.page, null) } }
+        val official = r18Result { r18Illusts() }
+        val recommended = official.getOrNull().orEmpty()
+        if (recommended.isNotEmpty()) {
+            r18RankingIndex = 0
+            r18RankingDone = R18IllustFeed.queries.isEmpty()
+            return@coroutineScope RecommendBatch(recommended, nextUrl = null)
         }
-        val official = officialTask.await()
-        val ranking = rankingTask.await()
+        val rankingQuery = R18IllustFeed.queries.firstOrNull()
+        val ranking = rankingQuery?.let { query -> r18Result { r18Ranking(query.mode, query.page, null) } }
         if (official.isFailure && ranking?.isFailure != false) {
             throw official.exceptionOrNull() ?: ranking?.exceptionOrNull() ?: IllegalStateException()
         }
         if (ranking?.isSuccess == true) r18RankingIndex = 1
         r18RankingDone = r18RankingIndex >= R18IllustFeed.queries.size
-        val items = (official.getOrNull().orEmpty() + ranking?.getOrNull().orEmpty()).distinctBy { it.id }
-        RecommendBatch(items, nextUrl = null)
+        RecommendBatch(ranking?.getOrNull().orEmpty(), nextUrl = null)
     }
 
     /** 取下一批 R-18 排行：跳过重复条目与空页，直到凑够 [R18_FEED_BATCH] 条或查询用尽。失败向上抛（重试会重查当前页）。 */
