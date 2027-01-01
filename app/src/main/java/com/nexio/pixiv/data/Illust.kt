@@ -211,3 +211,13 @@ data class RankingPage(
     val nextDate: String? = null,
     val rangeText: String? = null,
 )
+
+private val coverIllustIdRegex = Regex("""/(\d+)_p\d+_""")
+
+/**
+ * 从 pixiv 缩略图地址反推封面作品 id（`.../img/2024/01/02/03/04/05/123456789_p0_master1200.jpg`）。
+ *
+ * 标签墙只拿到缩略图地址，靠它把「封面作品」认出来；不是插画缩略图（如小说封面）返回 null。
+ */
+internal fun coverIllustIdFromUrl(url: String): Long? =
+    coverIllustIdRegex.find(url)?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }

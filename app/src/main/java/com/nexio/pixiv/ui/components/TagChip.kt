@@ -4,8 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import com.nexio.pixiv.ui.PexiovIcons
  *
  * [translation] 有值时跟在标签名后面作为小字译文；[count] 有值时后面跟作品数。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TagChip(
     tag: String,
@@ -63,6 +66,8 @@ fun TagChip(
     count: Int = 0,
     translation: String = "",
     selected: Boolean = false,
+    /** 长按回调（弹出标签二级菜单：屏蔽 / 收藏 / 复制）；为空时长按无动作。 */
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val shape = ContinuousCapsule()
@@ -76,7 +81,7 @@ fun TagChip(
         modifier = modifier
             .clip(shape)
             .background(pill)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -122,6 +127,8 @@ fun TagFlow(
     modifier: Modifier = Modifier,
     translations: Map<String, String> = emptyMap(),
     maxRows: Int = 0,
+    /** 长按某个标签；为空时不响应长按。 */
+    onLongPress: ((String) -> Unit)? = null,
 ) {
     if (tags.isEmpty()) return
     FlowRow(
@@ -134,6 +141,7 @@ fun TagFlow(
             TagChip(
                 tag = tag,
                 translation = translations[tag].orEmpty(),
+                onLongClick = onLongPress?.let { press -> { press(tag) } },
                 onClick = { onPick(tag) },
             )
         }

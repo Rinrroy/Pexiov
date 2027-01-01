@@ -359,6 +359,11 @@
     <string name="day_night">Paper</string>
     <string name="more">More</string>
     <string name="tags">Tags</string>
+    <string name="tag_mute">Mute tag</string>
+    <string name="tag_unmute">Unmute tag</string>
+    <string name="tag_unfavorite">Unfollow tag</string>
+    <string name="tag_copied">Tag copied</string>
+    <string name="tag_mute_local_hint">Mutes apply on this device only. Undo in Profile → Manage mutes.</string>
     <string name="translating_hang">Translating — hang on.</string>
     <string name="text_not_loaded_yet">Text not loaded yet</string>
     <string name="paragraph_gap">Paragraph gap</string>

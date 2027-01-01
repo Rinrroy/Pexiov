@@ -136,6 +136,7 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NovelCard
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
+import com.nexio.pixiv.ui.components.TagActionSheet
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.documentTopBarBlurHeight
@@ -706,6 +707,7 @@ private fun NovelSummary(
 ) {
     val description = stripNovelHtml(novel.description)
     val hasContent = description.isNotBlank() || novel.tags.isNotEmpty()
+    var tagMenu by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth()) {
         NovelTitle(novel, expanded, onToggle.takeIf { hasContent })
         if (!hasContent) return@Column
@@ -725,11 +727,17 @@ private fun NovelSummary(
                     TranslatePill(state = translated)
                 }
                 if (novel.tags.isNotEmpty()) {
-                    TagFlow(tags = novel.tags, translations = novel.tagTranslations, onPick = onOpenTag)
+                    TagFlow(
+                        tags = novel.tags,
+                        translations = novel.tagTranslations,
+                        onPick = onOpenTag,
+                        onLongPress = { tagMenu = it },
+                    )
                 }
             }
         }
     }
+    tagMenu?.let { tag -> TagActionSheet(tag) { tagMenu = null } }
 }
 
 /** 去掉简介里可能混入的 HTML 标签与首尾空白。 */

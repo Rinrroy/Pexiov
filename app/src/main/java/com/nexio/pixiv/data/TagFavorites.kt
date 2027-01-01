@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
  */
 class TagFavorites(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PrefsKeys.FILE_TAG_FAVORITES, Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(PrefsKeys.FILE_TAG_FAVORITES, Context.MODE_PRIVATE)
 
     var items by mutableStateOf(load())
         private set
@@ -51,5 +51,16 @@ class TagFavorites(context: Context) {
         if (items.isEmpty()) return
         items = emptyList()
         persist()
+    }
+
+    companion object {
+        @Volatile
+        private var shared: TagFavorites? = null
+
+        /** 全局共用一份（搜索页标签墙与作品详情页的标签菜单要看到同一份收藏状态）。 */
+        fun get(context: Context): TagFavorites =
+            shared ?: synchronized(this) {
+                shared ?: TagFavorites(context.applicationContext).also { shared = it }
+            }
     }
 }

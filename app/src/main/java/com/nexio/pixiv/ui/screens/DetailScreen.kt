@@ -138,6 +138,7 @@ import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.ScrollablePageState
 import com.nexio.pixiv.ui.components.SkeletonParagraph
+import com.nexio.pixiv.ui.components.TagActionSheet
 import com.nexio.pixiv.ui.components.TagFlow
 import com.nexio.pixiv.ui.components.TranslatePill
 import com.nexio.pixiv.ui.components.UgoiraPlayer
@@ -1050,6 +1051,7 @@ private fun ArtworkSummary(
 ) {
     val intro = remember(detail.comment) { stripHtml(detail.comment) }
     val hasContent = intro.isNotBlank() || detail.tags.isNotEmpty()
+    var tagMenu by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth()) {
         ArtworkTitle(detail, expanded, onToggle.takeIf { hasContent || loading })
         if (!hasContent) {
@@ -1075,11 +1077,17 @@ private fun ArtworkSummary(
                     TranslatePill(state = translated)
                 }
                 if (detail.tags.isNotEmpty()) {
-                    TagFlow(tags = detail.tags, translations = detail.tagTranslations, onPick = onOpenTag)
+                    TagFlow(
+                        tags = detail.tags,
+                        translations = detail.tagTranslations,
+                        onPick = onOpenTag,
+                        onLongPress = { tagMenu = it },
+                    )
                 }
             }
         }
     }
+    tagMenu?.let { tag -> TagActionSheet(tag) { tagMenu = null } }
 }
 
 /**
