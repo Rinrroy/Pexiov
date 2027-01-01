@@ -218,6 +218,17 @@ internal fun RankingScreen(
         onLoadMore = viewModel::loadMoreFeatured,
     )
 
+    // R-18 图片榜（app-api 分页）被过滤整页滤空时自动往后补页
+    AutoRefillWhenHidden(
+        key = listOf("image", kind, viewModel.mode, viewModel.date),
+        rawCount = viewModel.items.size,
+        shownCount = shown.size,
+        canLoadMore = featured == null && kind != RankingKind.NOVEL && viewModel.loadedOnce &&
+            !viewModel.isLoading && !viewModel.imageLoadingMore && viewModel.imageHasMore &&
+            viewModel.error == null && !viewModel.imageMoreFailed,
+        onLoadMore = viewModel::loadMoreImage,
+    )
+
     // 小说榜分页列表被过滤整页滤空时自动往后补页
     AutoRefillWhenHidden(
         key = listOf("novel", viewModel.novelMode, viewModel.novelDate),
@@ -328,10 +339,10 @@ internal fun RankingScreen(
                         .scrollEdge(listState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .followLoadMore(
-                            enabled = featured != null && !viewModel.featuredEndReached,
-                            loading = viewModel.featuredLoadingMore,
-                            onLoadMore = viewModel::loadMoreFeatured,
-                            resetKey = Triple(kind, featured, viewModel.featuredFilter),
+                            enabled = if (featured != null) !viewModel.featuredEndReached else viewModel.imageHasMore,
+                            loading = if (featured != null) viewModel.featuredLoadingMore else viewModel.imageLoadingMore,
+                            onLoadMore = if (featured != null) viewModel::loadMoreFeatured else viewModel::loadMoreImage,
+                            resetKey = listOf(kind, featured, viewModel.featuredFilter, viewModel.mode, viewModel.date),
                         ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -366,10 +377,10 @@ internal fun RankingScreen(
                         .scrollEdge(gridState, scrollBehavior)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .followLoadMore(
-                            enabled = featured != null && !viewModel.featuredEndReached,
-                            loading = viewModel.featuredLoadingMore,
-                            onLoadMore = viewModel::loadMoreFeatured,
-                            resetKey = Triple(kind, featured, viewModel.featuredFilter),
+                            enabled = if (featured != null) !viewModel.featuredEndReached else viewModel.imageHasMore,
+                            loading = if (featured != null) viewModel.featuredLoadingMore else viewModel.imageLoadingMore,
+                            onLoadMore = if (featured != null) viewModel::loadMoreFeatured else viewModel::loadMoreImage,
+                            resetKey = listOf(kind, featured, viewModel.featuredFilter, viewModel.mode, viewModel.date),
                         ),
                     contentPadding = homePadding(scrollBehavior, 16.dp, bottomPadding),
                     verticalItemSpacing = 10.dp,
@@ -425,6 +436,7 @@ private fun rankingItems(
     selectedIds: Set<Long> = emptySet(),
     onLongPress: (Illust) -> Unit = {},
 ) {
+    val imagePaging = viewModel.imageHasMore || viewModel.imageLoadingMore || viewModel.imageMoreFailed
     emit.item(key = "header", fullSpan = true) { header() }
     when {
         featured == FeaturedRanking.CONSISTENT -> {
@@ -483,6 +495,7 @@ private fun rankingItems(
                 }
             }
             if (featured != null) emit.item(key = "featured-tail", fullSpan = true) { FeaturedFooter(viewModel) }
+            else if (imagePaging) emit.item(key = "image-tail", fullSpan = true) { ImageRankingFooter(viewModel) }
             if (periodOffset > 0) emit.stateItem(reservedScrollPx = periodOffset) {}
         }
     }
@@ -503,6 +516,26 @@ private fun FeaturedStateCard(viewModel: RankingViewModel) {
             FlatTextButton(text = t(R.string.load_more), onClick = viewModel::loadMoreFeatured)
         }
         else -> EmptyState(t(hint))
+    }
+}
+
+/** R-18 图片榜底部：加载中给提示、失败给重试、到底了显示已到底。 */
+@Composable
+private fun ImageRankingFooter(viewModel: RankingViewModel) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            viewModel.imageMoreFailed -> RetryNote(onRetry = viewModel::loadMoreImage)
+            viewModel.imageLoadingMore -> LoadingNote()
+            !viewModel.imageHasMore -> NexioText(
+                text = t(R.string.local_ui_0031),
+                style = NexioTheme.textStyles.footnote2,
+                fontSize = 14.sp,
+                color = NexioTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

@@ -26,6 +26,10 @@ class RankingKindTest {
         scope.cancel()
     }
 
+    private fun r18Work(id: Long) = com.nexio.pixiv.data.Illust(
+        0, id, "t$id", "u", 1L, emptyList(), 1, 1, 0, "", xRestrict = 1,
+    )
+
     private fun model(load: suspend (RankingMode, String?, Boolean) -> RankingPage) = RankingViewModel(
         repository = PixivRepository(),
         novelRanking = { _, _, _ -> NovelRankingPage(emptyList()) },
@@ -89,6 +93,76 @@ class RankingKindTest {
             ),
             calls,
         )
+    }
+
+    @Test
+    fun r18RankingLoadsNextPageUntilShortPage() {
+        val requests = mutableListOf<Triple<RankingMode, String?, Boolean>>()
+        val pages = mutableListOf<Int>()
+        fun items(prefix: Int, count: Int, start: Int = 0) = (start until start + count).map { index ->
+            r18Work((prefix * 1000L) + index)
+        }
+        val vm = RankingViewModel(
+            repository = PixivRepository(),
+            novelRanking = { _, _, _ -> NovelRankingPage(emptyList()) },
+            scope = scope,
+            imageRanking = { mode, date, manga ->
+                requests += Triple(mode, date, manga)
+                RankingPage(items(1, 30), date = "20261230")
+            },
+            r18RankingPage = { _, page, _ ->
+                pages += page
+                when (page) {
+                    2 -> items(2, 30)
+                    3 -> items(3, 5)
+                    else -> emptyList()
+                }
+            },
+        )
+        vm.selectMode(RankingMode.DAILY_R18)
+        assertTrue(vm.imageHasMore)
+        assertEquals(30, vm.items.size)
+        vm.loadMoreImage()
+        assertEquals(listOf(2), pages)
+        assertEquals(60, vm.items.size)
+        assertEquals(listOf(59, 60), vm.items.takeLast(2).map { it.rank })
+        assertTrue(vm.imageHasMore)
+        vm.loadMoreImage()
+        assertEquals(listOf(2, 3), pages)
+        assertEquals(65, vm.items.size)
+        assertFalse(vm.imageHasMore)
+        // 到底后不再请求
+        vm.loadMoreImage()
+        assertEquals(listOf(2, 3), pages)
+        assertEquals(listOf(RankingMode.DAILY_R18 to null), requests.map { it.first to it.second })
+    }
+
+    @Test
+    fun r18RankingLoadMoreFailureKeepsListAndAllowsRetry() {
+        val pages = mutableListOf<Int>()
+        val vm = RankingViewModel(
+            repository = PixivRepository(),
+            novelRanking = { _, _, _ -> NovelRankingPage(emptyList()) },
+            scope = scope,
+            imageRanking = { _, _, _ ->
+                RankingPage((0 until 30).map { r18Work(it.toLong()) })
+            },
+            r18RankingPage = { _, page, _ ->
+                pages += page
+                if (page == 2 && pages.count { it == 2 } == 1) error("offline")
+                (0 until 3).map { r18Work((page * 100L) + it) }
+            },
+        )
+        vm.selectMode(RankingMode.DAILY_R18)
+        vm.loadMoreImage()
+        assertTrue(vm.imageMoreFailed)
+        assertEquals(30, vm.items.size)
+        assertTrue(vm.imageHasMore)
+        vm.loadMoreImage()
+        assertFalse(vm.imageMoreFailed)
+        assertEquals(33, vm.items.size)
+        assertFalse(vm.imageHasMore)
+        assertEquals(listOf(2, 2), pages)
     }
 
     @Test
