@@ -127,6 +127,17 @@ class SearchRulesTest : LocalizedTest() {
     }
 
     @Test
+    fun borrowAllowed_only_for_logged_in_popular_non_premium_non_r18_searches() {
+        assertTrue(SearchRules.borrowAllowed(loggedIn = true, sort = 0, ownPremium = false, r18Wanted = false))
+        assertFalse(SearchRules.borrowAllowed(loggedIn = false, sort = 0, ownPremium = false, r18Wanted = false))
+        assertFalse(SearchRules.borrowAllowed(loggedIn = true, sort = 0, ownPremium = true, r18Wanted = false))
+        assertFalse(SearchRules.borrowAllowed(loggedIn = true, sort = 1, ownPremium = false, r18Wanted = false))
+        assertFalse(SearchRules.borrowAllowed(loggedIn = true, sort = 2, ownPremium = false, r18Wanted = false))
+        // R-18 口径（开了「R-18 作品」或「仅 R-18」）一律不借号：借号共享缓存与借来账号都不受本机设置控制
+        assertFalse(SearchRules.borrowAllowed(loggedIn = true, sort = 0, ownPremium = false, r18Wanted = true))
+    }
+
+    @Test
     fun isLastPage_true_only_when_batch_smaller_than_20() {
         assertEquals(20, SearchRules.MIN_PAGE_SIZE)
         assertTrue(SearchRules.isLastPage(0))

@@ -610,7 +610,7 @@ class PixivRepository(
         val parsed = SearchQuery.parse(query)
         val requiredTags = if (parsed.isMixed) parsed.tags else emptyList()
         // 借号前置条件：本人登录、有 UID、按热门排序、非本人会员，且这次搜索带了借号会话（后台封面抓取不带）。
-        val canBorrow = borrowSession != null && loggedIn && sort == 0 && !ownPremium
+        val canBorrow = borrowSession != null && SearchRules.borrowAllowed(loggedIn, sort, ownPremium, ContentFilter.r18Wanted())
         // 会员 / 借号热度搜索已把 bookmark_num_min 交给服务端过滤，不再为了 minBookmarks 客户端连扫 6 页；
         // 借号模式下若仍需本机浏览量/混合标签补页，也把单次自动翻页上限压在 3 页以内，避免放大翻页扣费与号池负载。
         val serverBookmarkFilter = loggedIn && sort == 0 && (ownPremium || canBorrow)
@@ -1043,7 +1043,7 @@ class PixivRepository(
         } else {
             AuthManager.isPremium
         }
-        val canBorrow = sort == 0 && borrowSession != null && loggedIn && !ownPremium
+        val canBorrow = borrowSession != null && SearchRules.borrowAllowed(loggedIn, sort, ownPremium, ContentFilter.r18Wanted())
         val out = mutableListOf<Novel>()
         val seen = HashSet<Long>()
         var currentPage = page

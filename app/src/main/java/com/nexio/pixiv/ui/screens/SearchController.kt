@@ -11,6 +11,7 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.Analytics
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.FeatureLog
 import com.nexio.pixiv.data.I18n.t
@@ -374,8 +375,9 @@ internal class SearchController(
                 val sort = AppSettings.searchSort
                 val range = SearchPeriod.range(AppSettings.searchPeriod)
                 // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
-                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
+                // 避免会员刚过期时因旧缓存仍为 true 而错过借号；R-18 口径不借号（共享缓存和借来账号都不受本机设置控制）。
+                val r18Wanted = ContentFilter.r18Wanted()
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L && !r18Wanted) {
                     PremiumBorrowManager.newSession()
                 } else {
                     null
@@ -475,8 +477,9 @@ internal class SearchController(
                 }
             } else {
                 // 只要是已登录的热门排序就准备隔离会话，实际是否借号由仓库在刷新最新会员状态后再决定，
-                // 避免会员刚过期时因旧缓存仍为 true 而错过借号。
-                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L) {
+                // 避免会员刚过期时因旧缓存仍为 true 而错过借号；R-18 口径不借号（共享缓存和借来账号都不受本机设置控制）。
+                val r18Wanted = ContentFilter.r18Wanted()
+                val activeBorrowSession = if (sort == 0 && AuthManager.isLoggedIn && AuthManager.userId > 0L && !r18Wanted) {
                     PremiumBorrowManager.newSession()
                 } else {
                     null

@@ -118,6 +118,20 @@ internal object SearchRules {
     fun pageBudget(minBookmarks: Int, minViews: Int, requested: Int, hasTagFilter: Boolean = false): Int =
         if (minBookmarks > 0 || minViews > 0 || hasTagFilter) requested.coerceIn(1, 10) else 1
 
+    /**
+     * 热门排序能不能走 PixShaft 借号搜索。
+     *
+     * R-18 口径一律不借号：借号页要么来自跨客户端的共享缓存（缓存 key 不含 `filter`，见
+     * [PixivUrls.illustCacheParams]），要么用借来的会员号发请求——两者都不受本机「R-18 作品」
+     * 开关和当前账号的网页浏览设置控制，开了 R-18 也只会拿到全年龄页。
+     */
+    fun borrowAllowed(
+        loggedIn: Boolean,
+        sort: Int,
+        ownPremium: Boolean,
+        r18Wanted: Boolean,
+    ): Boolean = loggedIn && sort == 0 && !ownPremium && !r18Wanted
+
     /** 把一页里达标且没见过的作品追加进 out（保持页内顺序），返回实际新增条数。 */
     fun appendFiltered(
         out: MutableList<Illust>,
