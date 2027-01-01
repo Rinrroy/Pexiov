@@ -26,7 +26,7 @@ class MuteTagPresetsTest {
     fun futanariAndYuriPresetsCoverKnownTags() {
         assertTrue(MuteTagPresets.FUTANARI.tags.containsAll(listOf("ふたなり", "扶她", "男の娘", "futanari")))
         assertTrue(MuteTagPresets.YURI.tags.containsAll(listOf("百合", "yuri", "女×女")))
-        assertTrue(MuteTagPresets.BL.tags.containsAll(listOf("腐向け*", "*BL", "gay")))
+        assertTrue(MuteTagPresets.BL.tags.containsAll(listOf("腐向け*", "腐*", "*腐*", "*BL", "gay")))
     }
 
     @Test

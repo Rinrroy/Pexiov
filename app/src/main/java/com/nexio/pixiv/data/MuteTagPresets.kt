@@ -29,7 +29,7 @@ internal object MuteTagPresets {
             "腐女", "腐男", "腐向创作", "男男", "男男恋", "男男向",
             "搞基", "基情", "耽美向", "耽美向け", "耽美bl", "yaoi",
             "boys love", "boyslove", "boy's love", "shounen ai", "shounen-ai", "male x male",
-            "malexmale", "腐向け*", "腐*", "*BL", "BL*", "gay",
+            "malexmale", "腐向け*", "腐*", "*腐*", "*BL", "BL*", "gay",
         ),
     )
 

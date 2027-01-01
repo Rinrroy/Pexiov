@@ -38,6 +38,7 @@ class MuteRulesTest {
         val rules = MuteRules()
             .update(MuteEntry.tag("腐向け*")!!, true)
             .update(MuteEntry.tag("腐*")!!, true)
+            .update(MuteEntry.tag("*腐*")!!, true)
             .update(MuteEntry.tag("*BL")!!, true)
             .update(MuteEntry.tag("BL*")!!, true)
         // 前后缀通配
@@ -45,6 +46,9 @@ class MuteRulesTest {
         assertTrue(rules.hiddenTag("腐向けhsr"))
         assertTrue(rules.hiddenTag("腐向け1000users入り"))
         assertTrue(rules.hiddenTag("腐術廻戦"))
+        // 含「腐」的中间子串也命中（哪怕不在词首）
+        assertTrue(rules.hiddenTag("朝腐"))
+        assertTrue(rules.hiddenTag("あんさん腐るスターズ!"))
         assertTrue(rules.hiddenTag("創作BL"))
         assertTrue(rules.hiddenTag("BL漫画"))
         assertTrue(rules.hiddenTag("bl"))
@@ -59,8 +63,12 @@ class MuteRulesTest {
         assertFalse(exact.hiddenTag("カイ潔1000users入り"))
         // 通配条目可以按原样移除
         val removed = rules.update(MuteEntry.tag("腐*")!!, false)
-        assertFalse(removed.hiddenTag("腐術廻戦"))
+        // 仍有 *腐* / 腐向け* 时，「腐」开头的标签照样命中
+        assertTrue(removed.hiddenTag("腐術廻戦"))
         assertTrue(removed.hiddenTag("腐向け"))
+        val withoutFart = removed.update(MuteEntry.tag("*腐*")!!, false)
+        assertTrue(withoutFart.hiddenTag("腐向け"))
+        assertFalse(withoutFart.hiddenTag("腐術廻戦"))
     }
 
     @Test
