@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_6">
+        <item>Novel daily ranking (and female ranking) fixed: adapts to the changed ranking page data format of pixiv, so the daily list is no longer empty.</item>
+        <item>Series lists and the reader now sort chapters in true reading order (reversible), so previous/next no longer jumps; the novel reader adds a landscape button and returns to the same paragraph after rotation or font size changes.</item>
+        <item>Vertical reading zoom now happens in place so you can keep scrolling while zoomed; cloud manga/novel watchlists tolerate hidden or filtered works and no longer fail the whole list over count differences.</item>
+        <item>Watchlist cards are now compact three-line rows without covers; series that fail to load are marked as unavailable.</item>
+        <item>The viewer shows a circular loading indicator while the original image is loading.</item>
+        <item>App update downloads now use GitHub mirrors by latency, switching to the next source on failure (can be turned off in Update settings).</item>
+        <item>Storage settings adds a customizable gallery save location under Pictures, and Likes &amp; downloads toggles: follow artist after liking, auto-download on like, and auto-like on download.</item>
+        <item>Upgraded to NexioUI 0.2.6 and SoftGlass 0.1.16.</item>
+    </string-array>
     <string-array name="changelog_1_7_1_5">
         <item>Recommend with R-18 restriction set to R-18 only now starts from pixiv R-18 recommendations and no longer turns into a ranking list; below that, ranking is only used to fill in.</item>
         <item>Under the All setting, R-18 items are sprinkled in a small amount (up to 6) instead of filling the whole feed; under R-18 only they stay as a full block.</item>
