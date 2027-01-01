@@ -381,6 +381,26 @@ class NovelTest : LocalizedTest() {
     }
 
     @Test
+    fun parseRankingWeb_reads_rank_a_object_form_used_by_daily_ranking() {
+        // 桌面 UA 拿到的日榜 HTML 里 rank_a 是 {"0": {...}, "1": {...}} 对象，不是数组
+        val html = """
+            <script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"assign":{"date":"2026年12月31日","display_a":{"page":1,"prev_date":"20261230","next_date":null,"next":2,"rank_a":{"0":{"rank":1,"id":"30028680","title":"第一","user_id":"76784692","comment":"简介","x_restrict":"0","is_original":"0","character_count":"8082","ai_type":"1","user_name":"作者一","tag_a":["猫"],"url":"https://i.pximg.net/c/100x100/novel-cover-master/a_master1200.jpg","series_id":16576920,"series_title":"系列","bookmark_count":1137,"reading_time":969},"1":{"rank":2,"id":"30000002","title":"第二","user_id":"1","comment":"","x_restrict":"1","is_original":"1","character_count":"100","ai_type":"2","user_name":"作者二","tag_a":[],"url":"https://i.pximg.net/c/100x100/novel-cover-master/b_master1200.jpg","series_id":0,"series_title":null,"bookmark_count":20,"reading_time":60}}}}}}}</script>
+        """.trimIndent()
+        val page = NovelParsers.parseRankingWeb(html)
+        assertEquals(2, page.items.size)
+        assertEquals(listOf(1, 2), page.items.map { it.rank })
+        assertEquals(listOf(30028680L, 30000002L), page.items.map { it.id })
+        assertEquals("第一", page.items[0].title)
+        assertEquals(1137, page.items[0].bookmarkCount)
+        assertEquals(969, page.items[0].readingTime)
+        assertEquals(16576920L, page.items[0].seriesId)
+        assertEquals("20261231", page.date)
+        assertEquals("20261230", page.prevDate)
+        assertNull(page.nextDate)
+        assertTrue(page.hasNextPage)
+    }
+
+    @Test
     fun parseRankingWeb_reads_japanese_date_and_last_page() {
         val html = """
             <script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"assign":{
