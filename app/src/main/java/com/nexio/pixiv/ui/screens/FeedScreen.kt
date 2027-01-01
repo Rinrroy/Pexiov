@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -872,28 +873,38 @@ private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit)
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(14.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(
-                text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
-                style = NexioTheme.textStyles.footnote2,
-                color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SeriesCoverThumb(
+                url = row.latest?.coverUrl.orEmpty(),
+                modifier = Modifier.width(58.dp).height(76.dp),
             )
-            NexioText(
-                text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
-                style = NexioTheme.textStyles.body1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            row.latest?.let { latest ->
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 NexioText(
-                    text = latest.title.ifBlank { "#${latest.id}" },
+                    text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
                     style = NexioTheme.textStyles.footnote2,
-                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                NexioText(
+                    text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
+                    style = NexioTheme.textStyles.body1,
+                    color = NexioTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                row.latest?.let { latest ->
+                    NexioText(
+                        text = latest.title.ifBlank { "#${latest.id}" },
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -947,36 +958,46 @@ private fun CloudWatchCard(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(14.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            NexioText(
-                text = "$kind  ·  ${I18n.t(R.string.series_cloud_watch)}",
-                style = NexioTheme.textStyles.footnote2,
-                color = color,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SeriesCoverThumb(
+                url = series.latest?.coverUrl.orEmpty(),
+                modifier = Modifier.width(58.dp).height(76.dp),
             )
-            NexioText(
-                text = series.ref.title.ifBlank { "$fallback #${series.ref.id}" },
-                style = NexioTheme.textStyles.body1,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            series.latest?.let { latest ->
-                val tail = if (latest.date.isNotBlank()) " · ${latest.date.take(10)}" else ""
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 NexioText(
-                    text = latest.title.ifBlank { "#${latest.id}" } + tail,
+                    text = "$kind  ·  ${I18n.t(R.string.series_cloud_watch)}",
                     style = NexioTheme.textStyles.footnote2,
                     color = color,
+                )
+                NexioText(
+                    text = series.ref.title.ifBlank { "$fallback #${series.ref.id}" },
+                    style = NexioTheme.textStyles.body1,
+                    color = NexioTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (onUnwatch != null) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    FlatTextButton(
-                        text = I18n.t(R.string.unfollow_series),
-                        onClick = onUnwatch,
-                        minHeight = 34.dp,
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                series.latest?.let { latest ->
+                    val tail = if (latest.date.isNotBlank()) " · ${latest.date.take(10)}" else ""
+                    NexioText(
+                        text = latest.title.ifBlank { "#${latest.id}" } + tail,
+                        style = NexioTheme.textStyles.footnote2,
+                        color = color,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (onUnwatch != null) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        FlatTextButton(
+                            text = I18n.t(R.string.unfollow_series),
+                            onClick = onUnwatch,
+                            minHeight = 34.dp,
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }

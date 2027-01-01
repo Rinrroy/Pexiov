@@ -149,7 +149,10 @@ internal fun SeriesScreen(
             if (owner <= 0) return@SeriesList
             item(key = "intro") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NexioText(text = (data?.ref ?: ref).title.ifBlank { "${t(title)} #${ref.id}" })
+                    NexioText(
+                        text = (data?.ref ?: ref).title.ifBlank { "${t(title)} #${ref.id}" },
+                        color = NexioTheme.colorScheme.onSurface,
+                    )
                     if (data != null) {
                         val count = if (data.total > 0) "${rows.size} / ${data.total}" else rows.size.toString()
                         SeriesCaption(
@@ -333,22 +336,29 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 }
             }
             items(kindRows, key = { it.key }) { row ->
-                Column(
+                Row(
                     modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
-                    val status = when {
-                        row.latest == null -> t(R.string.latest_chapter_unavailable)
-                        row.unread -> t(R.string.latest_chapter_unread)
-                        else -> t(R.string.latest_chapter_read)
-                    }
-                    SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
-                    SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
-                    row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
-                    issues[row.key]?.let { reason ->
-                        SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
-                        SeriesCaption(reason)
+                    SeriesCoverThumb(
+                        url = row.latest?.coverUrl.orEmpty(),
+                        modifier = Modifier.width(58.dp).height(76.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
+                        val status = when {
+                            row.latest == null -> t(R.string.latest_chapter_unavailable)
+                            row.unread -> t(R.string.latest_chapter_unread)
+                            else -> t(R.string.latest_chapter_read)
+                        }
+                        SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" })
+                        SeriesCaption("$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}", row.unread)
+                        row.latest?.let { SeriesCaption(it.title.ifBlank { "#${it.id}" }) }
+                        issues[row.key]?.let { reason ->
+                            SeriesCaption(t(R.string.i_couldnt_refresh_this_time))
+                            SeriesCaption(reason)
+                        }
                     }
                 }
             }
@@ -418,7 +428,32 @@ private fun Modifier.seriesTile(onClick: () -> Unit) = fillMaxWidth()
 
 @Composable
 private fun SeriesTitle(text: String) {
-    NexioText(text = text, style = NexioTheme.textStyles.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // 显式取主题 onSurface：卡片是自绘底色块、不在 Material Surface 里，默认文字色会是黑色。
+    NexioText(
+        text = text,
+        style = NexioTheme.textStyles.body1,
+        color = NexioTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 追更架封面的统一小缩略图：有图显示封面，没图用主题占位底色，不撑出多余留白。 */
+@Composable
+internal fun SeriesCoverThumb(url: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.continuousClip(9.dp).background(NexioTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (url.isNotBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }
 
 @Composable

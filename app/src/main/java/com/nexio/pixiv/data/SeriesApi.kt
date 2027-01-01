@@ -69,6 +69,8 @@ internal data class SeriesLatest(
     val generated: Boolean,
     val userId: Long = 0L,
     val tags: List<String> = emptyList(),
+    /** 最新篇的封面缩略图，追更架卡片用它显示作品图。 */
+    val coverUrl: String = "",
 ) {
     val timestamp: Long = runCatching { OffsetDateTime.parse(date).toInstant().toEpochMilli() }.getOrDefault(0L)
 }
@@ -215,10 +217,10 @@ internal object SeriesApi {
                 item.number(if (ref.novel) "novel_ai_type" else "illust_ai_type") == 2
             val user = item.obj("user") ?: author
             val userId = user?.text("id")?.toLongOrNull()?.takeIf { it > 0 } ?: authorId
-            val summary = SeriesLatest(id, item.text("title"), item.text("create_date"), rating, ai, userId, tags)
-            if (!filter.allows(ref, summary)) return null
             val images = item.obj("image_urls")
             val cover = images?.text("medium").orEmpty().ifBlank { images?.text("square_medium").orEmpty() }
+            val summary = SeriesLatest(id, item.text("title"), item.text("create_date"), rating, ai, userId, tags, cover)
+            if (!filter.allows(ref, summary)) return null
             val order = sequenceOf(item.number("content_order"), series?.number("order") ?: 0).firstOrNull { it > 0 }
             if (ref.novel) {
                 val novel = Novel(
