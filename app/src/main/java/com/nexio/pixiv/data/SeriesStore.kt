@@ -114,6 +114,7 @@ internal object SeriesLibrary {
                         addProperty("rating", latest.rating)
                         addProperty("ai", latest.generated)
                         addProperty("user", latest.userId)
+                        addProperty("cover", latest.coverUrl)
                         add("tags", JsonArray().apply { latest.tags.forEach { add(it) } })
                     }
                 },
@@ -138,6 +139,7 @@ internal object SeriesLibrary {
                     requireNotNull(field("ai")?.toBooleanStrictOrNull()),
                     field("user")?.toLongOrNull() ?: author,
                     row.getAsJsonArray("tags")?.map { it.asString }.orEmpty(),
+                    field("cover").orEmpty(),
                 )
             }.getOrNull()
             val entry = SeriesEntry(

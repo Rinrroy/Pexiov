@@ -143,6 +143,26 @@ class SeriesTest {
     }
 
     @Test
+    fun latestChapterKeepsCoverAndCoverSurvivesStorage() {
+        val json = """{
+            "illust_series_detail":{"id":42,"title":"连载","series_work_count":2,"user":{"id":78,"name":"作者"}},
+            "illusts":[
+                {"id":3,"page_count":6,"image_urls":{"medium":"https://i.pximg.net/cover-3.jpg"},"series":{"id":42,"order":2}},
+                {"id":2,"image_urls":{"square_medium":"https://i.pximg.net/cover-2.jpg"},"series":{"id":42,"order":1}}
+            ],
+            "next_url":null
+        }"""
+        val page = SeriesApi.parse(manga, json, filter)
+        assertEquals("https://i.pximg.net/cover-3.jpg", page.latest?.summary?.coverUrl)
+        val saved = SeriesEntry(11, manga, 123, emptySet(), page.latest?.summary, 78)
+        val restored = SeriesLibrary.decode(SeriesLibrary.encode(listOf(saved))).values.single()
+        assertEquals("https://i.pximg.net/cover-3.jpg", restored.latest?.coverUrl)
+        // 旧存档没有 cover 字段时按空串处理
+        val old = """[{"id":42,"owner":11,"novel":false,"since":123,"read":[],"work":3,"rating":0,"ai":false}]"""
+        assertEquals("", SeriesLibrary.decode(old).values.single().latest?.coverUrl)
+    }
+
+    @Test
     fun storedRecordsIsolateOwnerAndMediaType() {
         val otherUser = entry.copy(owner = 22)
         val book = entry.copy(ref = novel)
