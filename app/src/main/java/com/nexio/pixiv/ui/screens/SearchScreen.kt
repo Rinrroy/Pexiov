@@ -209,7 +209,7 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val repository = remember { PixivRepository() }
     val history = remember { SearchHistory(context.applicationContext) }
-    val tagFavorites = remember { com.nexio.pixiv.data.TagFavorites(context.applicationContext) }
+    val tagFavorites = remember { com.nexio.pixiv.data.TagFavorites.get(context) }
     val focus = LocalFocusManager.current
     val density = LocalDensity.current
 
@@ -931,6 +931,31 @@ fun SearchScreen(
                                 favorites = tagFavorites,
                                 onToggleFavorite = { tagFavorites.toggle(it) },
                                 onPickFavorite = { searchWithTag(it) },
+                                onTagLongPress = if (novelCategory) {
+                                    null
+                                } else {
+                                    { tag ->
+                                        val coverId = com.nexio.pixiv.data.coverIllustIdFromUrl(tag.thumbUrl)
+                                        if (coverId != null) {
+                                            onOpenDetail(
+                                                Illust(
+                                                    rank = 1,
+                                                    id = coverId,
+                                                    title = "",
+                                                    userName = "",
+                                                    userId = 0L,
+                                                    tags = emptyList(),
+                                                    width = 0,
+                                                    height = 0,
+                                                    viewCount = 0,
+                                                    thumbUrl = tag.thumbUrl,
+                                                ),
+                                            )
+                                        } else {
+                                            tagFavorites.toggle(tag.tag)
+                                        }
+                                    }
+                                },
                                 onPickTag = { tag ->
                                     SearchSession.query = tag
                                     // 沿用上次选择的排序与时间范围，不因点标签回到默认热门。

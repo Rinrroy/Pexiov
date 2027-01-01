@@ -297,6 +297,8 @@ internal fun TagWall(
     favorites: com.nexio.pixiv.data.TagFavorites? = null,
     onToggleFavorite: (String) -> Unit = {},
     onPickFavorite: (String) -> Unit = {},
+    /** 长按热门标签：直接打开封面作品详情；为空时长按仍是收藏标签。 */
+    onTagLongPress: ((RecommendedTag) -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 60.dp),
     state: LazyListState = rememberLazyListState(),
     historyDeleteMode: Boolean = false,
@@ -351,7 +353,7 @@ internal fun TagWall(
                                 modifier = Modifier.padding(start = 12.dp),
                             )
                             NexioText(
-                                text = "长按即可收藏标签喵～",
+                                text = if (onTagLongPress != null) "长按封面可打开封面作品详情喵～" else "长按即可收藏标签喵～",
                                 style = NexioTheme.textStyles.footnote1,
                                 color = NexioTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 12.dp),
@@ -374,7 +376,9 @@ internal fun TagWall(
                                                 favorite = favorites?.contains(tag.tag) == true,
                                                 aspectRatio = 1f / tagTopFraction(col),
                                                 onClick = { onPickTag(SearchQuery.tagToken(tag.tag)) },
-                                                onLongClick = { onToggleFavorite(tag.tag) },
+                                                onLongClick = {
+                                                    if (onTagLongPress != null) onTagLongPress(tag) else onToggleFavorite(tag.tag)
+                                                },
                                             )
                                         }
                                         bottom?.let { tag ->
@@ -385,7 +389,9 @@ internal fun TagWall(
                                                 favorite = favorites?.contains(tag.tag) == true,
                                                 aspectRatio = 1f / (TagBlockFraction - tagTopFraction(col)),
                                                 onClick = { onPickTag(SearchQuery.tagToken(tag.tag)) },
-                                                onLongClick = { onToggleFavorite(tag.tag) },
+                                                onLongClick = {
+                                                    if (onTagLongPress != null) onTagLongPress(tag) else onToggleFavorite(tag.tag)
+                                                },
                                             )
                                         }
                                     }

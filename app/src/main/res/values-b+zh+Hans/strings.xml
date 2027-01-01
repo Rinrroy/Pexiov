@@ -354,6 +354,11 @@
     <string name="day_night">日夜</string>
     <string name="more">更多</string>
     <string name="tags">标签</string>
+    <string name="tag_mute">屏蔽标签</string>
+    <string name="tag_unmute">取消屏蔽标签</string>
+    <string name="tag_unfavorite">取消收藏标签</string>
+    <string name="tag_copied">已复制标签</string>
+    <string name="tag_mute_local_hint">屏蔽只在这台设备生效，可到「我的 → 屏蔽管理」解除喵</string>
     <string name="translating_hang">正在翻，先别走开喵</string>
     <string name="text_not_loaded_yet">正文还没加载好</string>
     <string name="paragraph_gap">段距</string>

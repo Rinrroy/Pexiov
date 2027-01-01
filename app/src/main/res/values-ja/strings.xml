@@ -354,6 +354,11 @@
     <string name="day_night">昼夜</string>
     <string name="more">その他</string>
     <string name="tags">タグ</string>
+    <string name="tag_mute">タグをミュート</string>
+    <string name="tag_unmute">タグのミュートを解除</string>
+    <string name="tag_unfavorite">タグのフォローを解除</string>
+    <string name="tag_copied">タグをコピーしました</string>
+    <string name="tag_mute_local_hint">ミュートはこの端末のみ有効です。マイページ → ミュート管理で解除できます</string>
     <string name="translating_hang">翻訳中です。少々お待ちください。</string>
     <string name="text_not_loaded_yet">本文がまだ読み込まれていません</string>
     <string name="paragraph_gap">段落間隔</string>
