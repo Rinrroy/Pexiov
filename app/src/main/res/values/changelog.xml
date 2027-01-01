@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_3">
+        <item>Download records can now be tapped to open the work detail page.</item>
+        <item>The comments section title shows the comment count, and every comment has a Translate / Show original toggle.</item>
+        <item>Tap-to-page in the image viewer: tap the left or right side to flip pages, tap the middle to toggle the top bar.</item>
+        <item>Long-press a tag for a menu to mute, follow, or copy it; long-press a trending tag on the search page to open its cover artwork directly.</item>
+        <item>Works by artists you follow show a check mark next to the artist name; the followed-artists-only filter is replaced by always syncing your follow list; compact thumbnails show the artist name again with a clearer page-count badge.</item>
+        <item>Series lists in Feed and the following shelf are split into Manga / Novel tabs.</item>
+    </string-array>
     <string-array name="changelog_1_7_1_2">
         <item>Direct connection now supports multiple routes: ECH (Android 17+), QUIC / HTTP3, and DoH resolution with SNI bypass. It picks the fastest by measured latency, switches when a route fails, and yields while a VPN or proxy is active.</item>
         <item>Network settings redesigned: connection method, DoH provider (DNSPod / AliDNS / Cloudflare / DNS.SB / custom), and image mirror (i.pixiv.re / i.pixiv.cat / custom) are now dropdowns; custom hosts are supported.</item>

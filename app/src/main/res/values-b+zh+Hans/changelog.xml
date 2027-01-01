@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_3">
+        <item>下载页的下载记录现在可以点开直接进入作品详情。</item>
+        <item>评论区标题显示评论数量，每条评论都能点「翻译 / 看原文」。</item>
+        <item>看图器支持单击翻页：点左右两侧翻上一张 / 下一张，点中间仍然显示或隐藏顶栏。</item>
+        <item>标签长按弹出菜单：屏蔽标签、收藏标签或复制标签；搜索页长按热门标签可直接打开封面作品详情。</item>
+        <item>已关注画师的作品在作者名旁显示 ✓ 标记；原「只看已关注画师」筛选移除，改为始终同步关注列表；紧凑缩略图恢复显示作者名，页数角标更清晰。</item>
+        <item>动态页与追更架的追更列表按「漫画 / 小说」分类。</item>
+    </string-array>
     <string-array name="changelog_1_7_1_2">
         <item>免代理直连升级为多通道：ECH（Android 17+）、QUIC / HTTP3、DoH 解析 + SNI 绕过；按实测延迟自动切换，单通道失败自动换路，开着 VPN 或代理时自动让路。</item>
         <item>网络设置重做：直连方式、DoH 服务商（DNSPod / 阿里 DNS / Cloudflare / DNS.SB / 自定义）、图片镜像（i.pixiv.re / i.pixiv.cat / 自定义）改为下拉选择，新增自定义 Hosts。</item>

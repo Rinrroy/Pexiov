@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_3">
+        <item>下載頁的下載記錄現在可以點開直接進入作品詳情。</item>
+        <item>留言區標題顯示留言數量，每則留言都能點「翻譯 / 看原文」。</item>
+        <item>看圖器支援單擊翻頁：點左右兩側翻上一張 / 下一張，點中間仍然顯示或隱藏頂欄。</item>
+        <item>標籤長按彈出選單：封鎖標籤、收藏標籤或複製標籤；搜尋頁長按熱門標籤可直接開啟封面作品詳情。</item>
+        <item>已關注繪師的作品在作者名旁顯示 ✓ 標記；原「只看已關注繪師」篩選移除，改為始終同步關注清單；緊湊縮圖恢復顯示作者名，頁數角標更清晰。</item>
+        <item>動態頁與追更架的追更列表按「漫畫 / 小說」分類。</item>
+    </string-array>
     <string-array name="changelog_1_7_1_2">
         <item>免代理直連升級為多通道：ECH（Android 17+）、QUIC / HTTP3、DoH 解析 + SNI 繞過；依實測延遲自動切換，單通道失敗自動換路，開著 VPN 或代理時自動讓路。</item>
         <item>網路設定重做：直連方式、DoH 服務商（DNSPod / 阿里 DNS / Cloudflare / DNS.SB / 自訂）、圖片鏡像（i.pixiv.re / i.pixiv.cat / 自訂）改為下拉選擇，新增自訂 Hosts。</item>
