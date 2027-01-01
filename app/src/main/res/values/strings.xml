@@ -464,6 +464,9 @@
     <string name="up_to_date">Up to date</string>
     <string name="update_now">Update now</string>
     <string name="install_now">Install now</string>
+    <string name="update_download">Update download</string>
+    <string name="github_mirror_acceleration">GitHub mirror acceleration</string>
+    <string name="github_mirror_acceleration_summary">Measures mirror latency automatically and downloads updates from the fastest source, trying the next one if it fails</string>
     <string name="update_settings">Update settings</string>
     <string name="check_updates_automatically">Check for updates automatically</string>
     <string name="auto_update_check_off">Auto update check is off</string>

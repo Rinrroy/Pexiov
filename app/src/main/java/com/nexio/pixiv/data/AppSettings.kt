@@ -109,6 +109,15 @@ object AppSettings {
         autoLikeOnDownload = enabled
     }
 
+    /** 下载更新包时自动按延迟挑选最快的 GitHub 镜像，失败换下一个来源。 */
+    var updateMirror by mutableStateOf(true)
+        private set
+
+    fun updateUpdateMirror(enabled: Boolean) {
+        persistBoolean(PrefsKeys.UPDATE_MIRROR, enabled)
+        updateMirror = enabled
+    }
+
     // ── 更新检查时机与提醒时机（照 NexioSchedule 的 update_settings 一套）────────
 
     /** 最近一次成功检查更新的日期（yyyy-MM-dd）；没查过返回空串。 */
@@ -402,6 +411,7 @@ object AppSettings {
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)
         updateReminder = prefs.getBoolean(PrefsKeys.UPDATE_REMINDER, true)
+        updateMirror = prefs.getBoolean(PrefsKeys.UPDATE_MIRROR, true)
         galleryFolder = SaveFileName.galleryFolder(prefs.getString(PrefsKeys.GALLERY_FOLDER, null).orEmpty())
         autoFollowOnLike = prefs.getBoolean(PrefsKeys.AUTO_FOLLOW_ON_LIKE, false)
         autoDownloadOnLike = prefs.getBoolean(PrefsKeys.AUTO_DOWNLOAD_ON_LIKE, false)

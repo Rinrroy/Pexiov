@@ -19,7 +19,7 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
     NexioSubPage(
         title = t(R.string.update_settings),
         onBack = onBack,
-        recordKey = listOf(autoCheck, AppSettings.updateReminder, NotifySettings.appUpdates, granted),
+        recordKey = listOf(autoCheck, AppSettings.updateReminder, AppSettings.updateMirror, NotifySettings.appUpdates, granted),
     ) { behavior, _, _ ->
         PreferenceBody(behavior) {
             SettingsGroup(title = t(R.string.local_ui_0042)) {
@@ -37,6 +37,15 @@ internal fun UpdateSettingsScreen(onBack: () -> Unit) {
                     title = t(R.string.local_ui_0035),
                     summary = if (autoCheck) null else t(R.string.auto_update_check_off),
                     modifier = Modifier.preferenceClip(RowPosition.Last),
+                )
+            }
+            SettingsGroup(title = t(R.string.update_download)) {
+                SwitchPreference(
+                    checked = AppSettings.updateMirror,
+                    onCheckedChange = AppSettings::updateUpdateMirror,
+                    title = t(R.string.github_mirror_acceleration),
+                    summary = t(R.string.github_mirror_acceleration_summary),
+                    modifier = Modifier.preferenceClip(RowPosition.Single),
                 )
             }
             SettingsGroup(title = t(R.string.local_ui_0025)) {
