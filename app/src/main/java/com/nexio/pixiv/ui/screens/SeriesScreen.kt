@@ -56,6 +56,7 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.SeriesSync
 import com.nexio.pixiv.data.seriesError
 import com.nexio.pixiv.ui.components.EmptyState
+import com.nexio.pixiv.ui.components.KindSegmentedControl
 import com.nexio.pixiv.ui.components.LoadFailure
 import com.nexio.pixiv.ui.components.LoadingNote
 import com.nexio.pixiv.ui.components.NexioSubPage
@@ -211,6 +212,17 @@ internal fun SeriesScreen(
     }
 }
 
+/** 追更架按漫画 / 小说分开看的两段切换。 */
+@Composable
+internal fun SeriesShelfKindTabs(novel: Boolean, onSelect: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    KindSegmentedControl(
+        selectedIndex = if (novel) 1 else 0,
+        onSelect = { onSelect(it == 1) },
+        options = listOf(t(R.string.manga), t(R.string.novel)),
+        modifier = modifier,
+    )
+}
+
 @Composable
 internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> Unit) {
     val owner = SeriesApi.owner
@@ -220,6 +232,8 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     val issues by SeriesStore.issues.collectAsState()
     val syncing by SeriesSync.syncing.collectAsState()
     val rows = remember(owner, filter, entries) { SeriesLibrary.shelf(entries.values, owner, filter) }
+    var shelfNovel by remember { mutableStateOf(false) }
+    val kindRows = remember(rows, shelfNovel) { rows.filter { it.ref.novel == shelfNovel } }
     // 仅在进入追更架或切换账号、过滤规则时检查，避免新快照触发重复请求。
     LaunchedEffect(owner, filter) {
         if (owner > 0 && rows.isNotEmpty()) SeriesStore.checkUpdates()
@@ -234,7 +248,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
             }
         }
-        SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues)) { list ->
+        SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues, shelfNovel)) { list ->
             if (owner <= 0) return@SeriesList
             if (rows.isEmpty() && (busy || syncing)) {
                 item(key = "shelf-skeleton") {
@@ -258,9 +272,20 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 }
                 return@SeriesList
             }
+            item(key = "kind-tabs") {
+                SeriesShelfKindTabs(
+                    novel = shelfNovel,
+                    onSelect = { shelfNovel = it },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+            if (kindRows.isEmpty()) {
+                stateItem(list, key = "kind-empty") { EmptyState(t(R.string.local_ui_0072)) }
+                return@SeriesList
+            }
             item(key = "summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SeriesCaption(t(R.string.series_unread_total, rows.count { it.unread }, rows.size))
+                    SeriesCaption(t(R.string.series_unread_total, kindRows.count { it.unread }, kindRows.size))
                     when {
                         busy -> SeriesCaption(t(R.string.let_me_check_new_chapters))
                         else -> FlatTextButton(
@@ -279,7 +304,7 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                     }
                 }
             }
-            items(rows, key = { it.key }) { row ->
+            items(kindRows, key = { it.key }) { row ->
                 Column(
                     modifier = Modifier.seriesTile { onOpenSeries(row.ref) },
                     verticalArrangement = Arrangement.spacedBy(6.dp),

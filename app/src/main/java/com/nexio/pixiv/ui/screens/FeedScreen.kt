@@ -218,9 +218,14 @@ internal fun FeedScreen(
             if (tab == 1 && shelfOwner > 0 && shelfRows.isNotEmpty()) SeriesStore.checkUpdates()
         }
         // ── 追更列表 · pixiv 云端追更 ─────────────────────────
-        val cloudWatch = viewModel.cloudWatch
+        val cloudWatchAll = viewModel.cloudWatch
         val cloudWatchLoading = viewModel.cloudWatchLoading
         val cloudWatchError = viewModel.cloudWatchError
+        // 追更按漫画 / 小说分开：只看当前选中的那类
+        val shelfNovel = viewModel.shelfNovel
+        val shelfKindRows = remember(shelfRows, shelfNovel) { shelfRows.filter { it.ref.novel == shelfNovel } }
+        val cloudWatch = remember(cloudWatchAll, shelfNovel) { cloudWatchAll?.filter { it.ref.novel == shelfNovel } }
+        val showShelfTabs = shelfRows.isNotEmpty() || !cloudWatchAll.isNullOrEmpty()
 
         // ── 好P友 / 最新：切到对应标签才拉首屏 ────────────────
         LaunchedEffect(tab, followSub, viewModel) {
@@ -401,7 +406,10 @@ internal fun FeedScreen(
                                 followSub = followSub,
                                 failure = failure,
                                 next = next,
-                                shelfRows = shelfRows,
+                                shelfRows = shelfKindRows,
+                                shelfNovel = shelfNovel,
+                                onShelfNovel = { viewModel.shelfNovel = it },
+                                showShelfTabs = showShelfTabs,
                                 cloudWatch = cloudWatch,
                                 cloudWatchLoading = cloudWatchLoading,
                                 cloudWatchError = cloudWatchError,
@@ -464,7 +472,10 @@ internal fun FeedScreen(
                                 followSub = followSub,
                                 failure = failure,
                                 next = next,
-                                shelfRows = shelfRows,
+                                shelfRows = shelfKindRows,
+                                shelfNovel = shelfNovel,
+                                onShelfNovel = { viewModel.shelfNovel = it },
+                                showShelfTabs = showShelfTabs,
                                 cloudWatch = cloudWatch,
                                 cloudWatchLoading = cloudWatchLoading,
                                 cloudWatchError = cloudWatchError,
@@ -561,6 +572,9 @@ private fun feedItems(
     failure: Int?,
     next: Int?,
     shelfRows: List<SeriesEntry>,
+    shelfNovel: Boolean,
+    onShelfNovel: (Boolean) -> Unit,
+    showShelfTabs: Boolean,
     cloudWatch: List<WatchSeries>?,
     cloudWatchLoading: Boolean,
     cloudWatchError: String?,
@@ -648,23 +662,30 @@ private fun feedItems(
             }
             if (failure != 0) {
                 emit.item(key = "tail-$next", fullSpan = true) {
-                    FollowTail(viewModel, failure, next, followedActive)
+                    FollowTail(viewModel, failure, next)
                 }
             }
         }
 
         1 -> {
-            if (shelfRows.isEmpty()) {
-                if (cloudWatch.isNullOrEmpty() && cloudWatchError == null) {
-                    emit.stateItem {
-                        if (cloudWatchLoading || cloudWatch == null) {
-                            LoadingNote()
-                        } else {
-                            EmptyState(I18n.t(R.string.local_ui_0131), detail = I18n.t(R.string.local_ui_0029))
-                        }
-                    }
-                    return
+            if (showShelfTabs) {
+                emit.item(key = "shelf-kind-tabs", fullSpan = true) {
+                    SeriesShelfKindTabs(novel = shelfNovel, onSelect = onShelfNovel)
                 }
+            }
+            if (shelfRows.isEmpty() && cloudWatch.isNullOrEmpty()) {
+                emit.stateItem {
+                    if (cloudWatchError != null) {
+                        LoadFailure(cloudWatchError, onRetry = viewModel::refreshCloudWatch)
+                    } else if (cloudWatchLoading || cloudWatch == null) {
+                        LoadingNote()
+                    } else {
+                        EmptyState(I18n.t(R.string.local_ui_0131), detail = I18n.t(R.string.local_ui_0029))
+                    }
+                }
+                return
+            }
+            if (shelfRows.isEmpty()) {
                 emit.item(key = "shelf-empty", fullSpan = true) { EmptyState(I18n.t(R.string.local_ui_0072)) }
             } else {
                 emit.item(key = "shelf-summary", fullSpan = true) {
@@ -679,12 +700,14 @@ private fun feedItems(
                     SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
                 }
             }
-            emit.item(key = "cloud-watch-header", fullSpan = true) {
-                CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError)
-            }
-            cloudWatch.orEmpty().forEach { series ->
-                emit.item(key = "cloud-watch-${series.ref.key}", fullSpan = true, contentType = "watch") {
-                    CloudWatchCard(series, onOpenSeries)
+            if (!cloudWatch.isNullOrEmpty() || cloudWatchLoading || cloudWatchError != null) {
+                emit.item(key = "cloud-watch-header", fullSpan = true) {
+                    CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError)
+                }
+                cloudWatch.orEmpty().forEach { series ->
+                    emit.item(key = "cloud-watch-${series.ref.key}", fullSpan = true, contentType = "watch") {
+                        CloudWatchCard(series, onOpenSeries)
+                    }
                 }
             }
         }
