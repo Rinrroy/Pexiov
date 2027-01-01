@@ -64,7 +64,7 @@ object ImageSaver {
             val values = ContentValues().apply {
                 put(Media.DISPLAY_NAME, "$fileNameBase.gif")
                 put(Media.MIME_TYPE, "image/gif")
-                put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+                put(Media.RELATIVE_PATH, SaveFileName.galleryRelativePath(AppSettings.galleryFolder, subDir))
                 put(Media.IS_PENDING, 1)
             }
             val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))
@@ -187,7 +187,7 @@ object ImageSaver {
                     val values = ContentValues().apply {
                         put(Media.DISPLAY_NAME, fileName)
                         put(Media.MIME_TYPE, mime)
-                        put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+                        put(Media.RELATIVE_PATH, SaveFileName.galleryRelativePath(AppSettings.galleryFolder, subDir))
                         put(Media.IS_PENDING, 1)
                     }
                     val resolver = context.contentResolver
@@ -247,7 +247,7 @@ object ImageSaver {
         val values = ContentValues().apply {
             put(Media.DISPLAY_NAME, fileName)
             put(Media.MIME_TYPE, mime)
-            put(Media.RELATIVE_PATH, listOf("Pictures/NexioPixiv", subDir).filter { it.isNotBlank() }.joinToString("/"))
+            put(Media.RELATIVE_PATH, SaveFileName.galleryRelativePath(AppSettings.galleryFolder, subDir))
             put(Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, values) ?: error(downloadKey(R.string.gallery_create_failed))

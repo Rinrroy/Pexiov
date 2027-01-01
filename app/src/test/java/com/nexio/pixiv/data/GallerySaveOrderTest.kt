@@ -40,6 +40,22 @@ class GallerySaveOrderTest {
     }
 
     @Test
+    fun galleryFolderSanitizesRelativePathUnderPictures() {
+        assertEquals(SaveFileName.DEFAULT_GALLERY_FOLDER, SaveFileName.galleryFolder(""))
+        assertEquals(SaveFileName.DEFAULT_GALLERY_FOLDER, SaveFileName.galleryFolder("  "))
+        assertEquals("Pexiov", SaveFileName.galleryFolder("/Pexiov/"))
+        assertEquals("Pexiov/子目录", SaveFileName.galleryFolder("Pexiov//子目录/"))
+        // 逐段清掉 . 与 ..，段数最多保留三层
+        assertEquals("safe/evil/x", SaveFileName.galleryFolder("../safe/../evil/./x"))
+        assertEquals("a/b/c", SaveFileName.galleryFolder("a/b/c/d"))
+        assertEquals("Pictures/NexioPixiv", SaveFileName.galleryRelativePath("", ""))
+        assertEquals(
+            "Pictures/Pexiov/插画",
+            SaveFileName.galleryRelativePath("Pexiov", SaveFileName.imageSubDir(0, true)),
+        )
+    }
+
+    @Test
     fun forwardOrderWritesLastPageFirstAndStillHoldsOnFailure() {
         val pages = GallerySaveOrder.writeOrder(listOf(0, 1, 2), GallerySaveOrder.PAGE_ORDER).map { index ->
             DownloadPage(42, index, "标题", "https://i.pximg.net/42_p$index.jpg", "pixiv_42_p$index", "")

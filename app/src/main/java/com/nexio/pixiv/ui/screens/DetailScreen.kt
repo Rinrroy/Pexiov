@@ -429,6 +429,7 @@ private fun DetailContent(
                     aspectRatio = pageRatios[index] ?: fallbackArtworkRatio(work.width, work.height),
                     thumbs = work.pageThumbnails,
                     illustId = work.id,
+                    userId = work.userId,
                     title = work.title,
                     userName = work.userName,
                     illustType = work.type,

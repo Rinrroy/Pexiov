@@ -634,6 +634,15 @@
     <string name="loading_related">正在載入相關推薦…</string>
     <string name="remove_record">移除紀錄</string>
     <string name="remove">移除</string>
+    <string name="gallery_save_location">相冊儲存位置</string>
+    <string name="gallery_save_location_hint">Pictures 下的資料夾，可包含子目錄</string>
+    <string name="like_download_actions">喜歡與下載</string>
+    <string name="auto_follow_artist_on_like">喜歡後追蹤繪師</string>
+    <string name="auto_follow_artist_on_like_summary">點喜歡時順便追蹤作品繪師（需登入）</string>
+    <string name="auto_download_on_like">喜歡時自動下載</string>
+    <string name="auto_download_on_like_summary">點喜歡時把作品原圖加入下載佇列</string>
+    <string name="auto_like_on_download">下載時自動喜歡</string>
+    <string name="auto_like_on_download_summary">下載作品時順便在 pixiv 上點喜歡</string>
     <string name="gallery_save_order">儲存到相簿的順序</string>
     <string name="forward_matches_app_page_order">正序</string>
     <string name="reverse_last_page_first">倒序</string>

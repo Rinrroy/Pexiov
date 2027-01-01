@@ -80,12 +80,23 @@ object DownloadQueue {
             illust.type,
             illust.pageUrls,
             indices,
+            userId = illust.userId,
+            illust = illust,
         )
         if (added > 0) Analytics.log("download", mapOf("count" to added))
         return added
     }
 
-    internal fun enqueue(id: Long, title: String, userName: String, type: Int, urls: List<String>, indices: List<Int>): Int {
+    internal fun enqueue(
+        id: Long,
+        title: String,
+        userName: String,
+        type: Int,
+        urls: List<String>,
+        indices: List<Int>,
+        userId: Long = 0L,
+        illust: Illust? = null,
+    ): Int {
         val dir = SaveFileName.imageSubDir(type, AppSettings.saveByType)
         val rename = AppSettings.renameOnSave
         // 印上提交时的相册页序：正序从最后一页往回写，相册按保存时间最新在前时，第一页就在最上面。
@@ -94,12 +105,28 @@ object DownloadQueue {
             val base = SaveFileName.base(title, userName, id, index, rename)
             DownloadPage(id, index, title, url, base, dir)
         }
-        return synchronized(this) {
+        val added = synchronized(this) {
             val before = state.value
-            val (updated, added) = before.enqueueCount(requests)
+            val (updated, count) = before.enqueueCount(requests)
             if (updated !== before) update(updated)
-            added
+            count
         }
+        val work = illust ?: Illust(
+            rank = 0,
+            id = id,
+            title = title,
+            userName = userName,
+            userId = userId,
+            tags = emptyList(),
+            width = 0,
+            height = 0,
+            viewCount = 0,
+            thumbUrl = urls.firstOrNull().orEmpty(),
+            type = type,
+            pageCount = urls.size.coerceAtLeast(1),
+        )
+        LikeAutomation.onDownload(work)
+        return added
     }
 
     /** 动图（ugoira）整段编码成 GIF 存相册：一条队列任务，不计页数。 */
@@ -120,6 +147,7 @@ object DownloadQueue {
             count
         }
         if (added > 0) Analytics.log("download", mapOf("count" to added))
+        LikeAutomation.onDownload(illust)
         return added
     }
 

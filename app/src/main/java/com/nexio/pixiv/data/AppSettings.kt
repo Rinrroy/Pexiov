@@ -72,6 +72,43 @@ object AppSettings {
         updateReminder = enabled
     }
 
+    /** 保存到相册的根目录（Pictures 下，默认 NexioPixiv）。 */
+    var galleryFolder by mutableStateOf(SaveFileName.DEFAULT_GALLERY_FOLDER)
+        private set
+
+    fun updateGalleryFolder(raw: String) {
+        val value = SaveFileName.galleryFolder(raw)
+        persistString(PrefsKeys.GALLERY_FOLDER, value)
+        galleryFolder = value
+    }
+
+    /** 点喜欢后自动关注作品画师。 */
+    var autoFollowOnLike by mutableStateOf(false)
+        private set
+
+    fun updateAutoFollowOnLike(enabled: Boolean) {
+        persistBoolean(PrefsKeys.AUTO_FOLLOW_ON_LIKE, enabled)
+        autoFollowOnLike = enabled
+    }
+
+    /** 点喜欢时自动把作品原图加入下载队列。 */
+    var autoDownloadOnLike by mutableStateOf(false)
+        private set
+
+    fun updateAutoDownloadOnLike(enabled: Boolean) {
+        persistBoolean(PrefsKeys.AUTO_DOWNLOAD_ON_LIKE, enabled)
+        autoDownloadOnLike = enabled
+    }
+
+    /** 下载作品时自动在 pixiv 上喜欢。 */
+    var autoLikeOnDownload by mutableStateOf(false)
+        private set
+
+    fun updateAutoLikeOnDownload(enabled: Boolean) {
+        persistBoolean(PrefsKeys.AUTO_LIKE_ON_DOWNLOAD, enabled)
+        autoLikeOnDownload = enabled
+    }
+
     // ── 更新检查时机与提醒时机（照 NexioSchedule 的 update_settings 一套）────────
 
     /** 最近一次成功检查更新的日期（yyyy-MM-dd）；没查过返回空串。 */
@@ -365,6 +402,10 @@ object AppSettings {
         startTab = HomeTab.fromId(prefs.getString(PrefsKeys.START_TAB, null))
         autoUpdateCheck = prefs.getBoolean(PrefsKeys.AUTO_UPDATE_CHECK, true)
         updateReminder = prefs.getBoolean(PrefsKeys.UPDATE_REMINDER, true)
+        galleryFolder = SaveFileName.galleryFolder(prefs.getString(PrefsKeys.GALLERY_FOLDER, null).orEmpty())
+        autoFollowOnLike = prefs.getBoolean(PrefsKeys.AUTO_FOLLOW_ON_LIKE, false)
+        autoDownloadOnLike = prefs.getBoolean(PrefsKeys.AUTO_DOWNLOAD_ON_LIKE, false)
+        autoLikeOnDownload = prefs.getBoolean(PrefsKeys.AUTO_LIKE_ON_DOWNLOAD, false)
         masterImage = prefs.getBoolean(PrefsKeys.MASTER_IMAGE, false)
         haptic = prefs.getBoolean(PrefsKeys.HAPTIC, true)
         r18Enabled = prefs.getBoolean(PrefsKeys.R18_ENABLED, false)
