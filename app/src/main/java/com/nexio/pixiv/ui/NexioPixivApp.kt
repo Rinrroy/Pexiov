@@ -623,6 +623,12 @@ private fun NexioPixivAppContent(
             withContext(Dispatchers.IO) { com.nexio.pixiv.data.FollowedArtistsStore.sync(repository) }
         }
     }
+    // 关闭本地功能后爱心状态直接来自 pixiv 云端收藏：登录态 / 开关变化时同步一次，不再写本地点击记录。
+    LaunchedEffect(favorites, AuthManager.isLoggedIn, AuthManager.userId, AppSettings.localFeaturesEnabled) {
+        if (AuthManager.isLoggedIn && AuthManager.userId > 0L && !AppSettings.localFeaturesEnabled) {
+            favorites.syncCloudLiked()
+        }
+    }
 
     NexioPixivTheme(isDark = isDark) {
         // 材质档由 AppMaterialSettings 统一持有：init 时已 load + 同步到 NexioMaterial，

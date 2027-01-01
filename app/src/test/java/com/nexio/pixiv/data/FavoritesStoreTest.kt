@@ -57,6 +57,44 @@ class FavoritesStoreTest {
     }
 
     @Test
+    fun localFeaturesOffReadsHeartsFromCloudAndStopsLocalRecording() {
+        val app = RuntimeEnvironment.getApplication()
+        val owner = 99L
+        val work = Illust(0, 42L, "", "", 1, emptyList(), 1, 1, 1, "")
+        app.getSharedPreferences(PrefsKeys.FILE_AUTH, Context.MODE_PRIVATE).edit {
+            putLong(PrefsKeys.USER_ID, owner)
+            putString(PrefsKeys.REFRESH_TOKEN, "offline-test")
+        }
+        AuthManager.init(app)
+        AppSettings.init(app)
+        AppSettings.updateLocalFeaturesEnabled(false)
+        val imports = app.getSharedPreferences(PrefsKeys.FILE_BOOKMARKS, Context.MODE_PRIVATE)
+        imports.edit { putString(PrefsKeys.ITEMS, AppJson.gson.toJson(mapOf(owner to listOf(work)))) }
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            val store = FavoritesStore(app, scope)
+            // 关闭本地功能后，本地喜欢 / 旧快照不再算作已点爱心
+            assertFalse(store.contains(work.id))
+            var changed: BookmarkSelection? = null
+            store.saveWithVisibility(
+                work,
+                BookmarkVisibility.PUBLIC,
+                detail = { _, _ -> BookmarkDetail(null, emptyList()) },
+                change = { _, _, _, target -> changed = target },
+            )
+            assertEquals(BookmarkSelection(BookmarkVisibility.PUBLIC, emptySet()), changed)
+            assertTrue(store.contains(work.id))
+            // 不再往本机写点击记录
+            assertTrue(imports.getStringSet(PrefsKeys.BOOKMARK_ACCOUNT_LIKED, null).orEmpty().isEmpty())
+            store.removeLocal(owner, work.id)
+            assertFalse(store.contains(work.id))
+        } finally {
+            AppSettings.updateLocalFeaturesEnabled(true)
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun secondTapCancelsLikeInPublicAndPrivateModes() {
         val app = RuntimeEnvironment.getApplication()
         AuthManager.init(app)

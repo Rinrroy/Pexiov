@@ -179,6 +179,30 @@ class BookmarkApiTest {
     }
 
     @Test
+    fun cloudHeartsPullPublicAndPrivateAcrossPages() = runBlocking {
+        val second = BookmarkCursor(30)
+        val result = BookmarkLibrary.pullLikedIds(42) { request, cursor ->
+            when (request.visibility) {
+                BookmarkVisibility.PUBLIC -> if (cursor == null) {
+                    BookmarkPage(listOf(work(1), work(2)), second)
+                } else {
+                    assertEquals(second, cursor)
+                    BookmarkPage(listOf(work(2), work(3)), null)
+                }
+                BookmarkVisibility.PRIVATE -> BookmarkPage(listOf(work(3), work(4)), null)
+            }
+        }
+        assertEquals(setOf(1L, 2L, 3L, 4L), result)
+        val partial = runCatching {
+            BookmarkLibrary.pullLikedIds(42) { _, cursor ->
+                if (cursor != null) error("failed second page")
+                BookmarkPage(listOf(work(1)), second)
+            }
+        }
+        assertTrue(partial.isFailure)
+    }
+
+    @Test
     fun tagInputHandlesUnicodeWhitespaceDuplicatesAndInvalidControls() {
         val parsed = bookmarkTags("　海\t空\n山\u00a0雲\u2002空   海 ")
         assertEquals(listOf("海", "空", "山", "雲"), parsed.toList())
