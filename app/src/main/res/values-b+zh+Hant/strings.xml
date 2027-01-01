@@ -724,6 +724,8 @@
     <string name="local_features_group">本機功能</string>
     <string name="local_features">啟用本機功能</string>
     <string name="local_features_summary">關閉後不寫入本機喜歡與本機歷史，「我的喜歡」只顯示公開 / 私密</string>
+    <string name="local_series_enabled">本機追更</string>
+    <string name="local_series_enabled_summary">關閉後追更列表只讀 pixiv 雲端追更並可在列表裡取消追更，不再寫入本機追更架，「我的」頁隱藏系列追更入口</string>
     <string name="bookmark_hide_sync_local">隱藏「同步公開收藏」按鍵</string>
     <string name="bookmark_hide_sync_local_summary">「我的」頁帳號區不再顯示同步公開收藏入口</string>
     <string name="hide_local_history">隱藏本機歷史記錄</string>

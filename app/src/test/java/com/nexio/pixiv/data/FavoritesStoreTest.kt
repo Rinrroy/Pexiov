@@ -115,4 +115,25 @@ class FavoritesStoreTest {
             AppSettings.updateLocalFeaturesEnabled(true)
         }
     }
+
+    @Test
+    fun localSeriesSwitchFollowsLocalFeaturesMasterSwitch() {
+        val app = RuntimeEnvironment.getApplication()
+        AppSettings.init(app)
+        try {
+            AppSettings.updateLocalFeaturesEnabled(true)
+            AppSettings.updateLocalSeriesEnabled(true)
+            assertTrue(AppSettings.effectiveLocalSeries)
+            AppSettings.updateLocalSeriesEnabled(false)
+            assertFalse(AppSettings.effectiveLocalSeries)
+            AppSettings.updateLocalSeriesEnabled(true)
+            assertTrue(AppSettings.effectiveLocalSeries)
+            // 关闭本地功能总开关时，本地追更也按关闭处理
+            AppSettings.updateLocalFeaturesEnabled(false)
+            assertFalse(AppSettings.effectiveLocalSeries)
+        } finally {
+            AppSettings.updateLocalSeriesEnabled(true)
+            AppSettings.updateLocalFeaturesEnabled(true)
+        }
+    }
 }

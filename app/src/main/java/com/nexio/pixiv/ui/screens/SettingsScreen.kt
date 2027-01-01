@@ -421,7 +421,9 @@ private fun ProfileShortcuts(
         if (!AppSettings.effectiveHideLocalHistory) {
             add(Shortcut(t(R.string.browsing_history), PexiovIcons.History, icons.orange, history))
         }
-        add(Shortcut(t(R.string.series_tracking), PexiovIcons.Series, icons.teal, series))
+        if (AppSettings.effectiveLocalSeries) {
+            add(Shortcut(t(R.string.series_tracking), PexiovIcons.Series, icons.teal, series))
+        }
         add(Shortcut(t(R.string.download_queue), PexiovIcons.Downloads, icons.blue, downloads))
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {

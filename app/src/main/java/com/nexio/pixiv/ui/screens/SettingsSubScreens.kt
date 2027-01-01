@@ -329,6 +329,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             AppSettings.detailCommentsCollapsed,
             AppSettings.bookmarkQuickAction,
             AppSettings.localFeaturesEnabled,
+            AppSettings.localSeriesEnabled,
             AppSettings.bookmarkSkipLocal,
             AppSettings.favoritesHideLocal,
             AppSettings.bookmarkHideSyncLocal,
@@ -511,7 +512,7 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
         SettingsGroup(title = t(R.string.local_features_group)) {
             // 总开关关掉后，下面这些本地相关选项都按「不走本地」生效，这里也不再展开。
             val localEnabled = AppSettings.localFeaturesEnabled
-            val localRows = if (localEnabled) 5 else 1
+            val localRows = if (localEnabled) 6 else 1
             SwitchPreference(
                 checked = localEnabled,
                 onCheckedChange = { AppSettings.updateLocalFeaturesEnabled(it) },
@@ -521,32 +522,39 @@ internal fun BrowseSettingsScreen(onBack: () -> Unit) {
             )
             if (localEnabled) {
                 SwitchPreference(
+                    checked = AppSettings.localSeriesEnabled,
+                    onCheckedChange = { AppSettings.updateLocalSeriesEnabled(it) },
+                    title = t(R.string.local_series_enabled),
+                    summary = t(R.string.local_series_enabled_summary),
+                    modifier = Modifier.preferenceClip(rowPositionOf(1, localRows)),
+                )
+                SwitchPreference(
                     checked = AppSettings.bookmarkSkipLocal,
                     onCheckedChange = { AppSettings.updateBookmarkSkipLocal(it) },
                     title = t(R.string.bookmark_skip_local),
                     summary = t(R.string.bookmark_skip_local_summary),
-                    modifier = Modifier.preferenceClip(rowPositionOf(1, localRows)),
+                    modifier = Modifier.preferenceClip(rowPositionOf(2, localRows)),
                 )
                 SwitchPreference(
                     checked = AppSettings.favoritesHideLocal,
                     onCheckedChange = { AppSettings.updateFavoritesHideLocal(it) },
                     title = t(R.string.favorites_hide_local),
                     summary = t(R.string.favorites_hide_local_summary),
-                    modifier = Modifier.preferenceClip(rowPositionOf(2, localRows)),
+                    modifier = Modifier.preferenceClip(rowPositionOf(3, localRows)),
                 )
                 SwitchPreference(
                     checked = AppSettings.bookmarkHideSyncLocal,
                     onCheckedChange = { AppSettings.updateBookmarkHideSyncLocal(it) },
                     title = t(R.string.bookmark_hide_sync_local),
                     summary = t(R.string.bookmark_hide_sync_local_summary),
-                    modifier = Modifier.preferenceClip(rowPositionOf(3, localRows)),
+                    modifier = Modifier.preferenceClip(rowPositionOf(4, localRows)),
                 )
                 SwitchPreference(
                     checked = AppSettings.hideLocalHistory,
                     onCheckedChange = { AppSettings.updateHideLocalHistory(it) },
                     title = t(R.string.hide_local_history),
                     summary = t(R.string.hide_local_history_summary),
-                    modifier = Modifier.preferenceClip(rowPositionOf(4, localRows)),
+                    modifier = Modifier.preferenceClip(rowPositionOf(5, localRows)),
                 )
             }
         }

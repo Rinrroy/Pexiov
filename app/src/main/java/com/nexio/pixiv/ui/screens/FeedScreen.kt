@@ -1,5 +1,6 @@
 package com.nexio.pixiv.ui.screens
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,7 @@ import com.nexio.pixiv.data.SeriesFilter
 import com.nexio.pixiv.data.SeriesLibrary
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
+import com.nexio.pixiv.data.SeriesSync
 import com.nexio.pixiv.data.WatchSeries
 import com.nexio.pixiv.data.WorkKind
 import com.nexio.pixiv.ui.FeedViewModel
@@ -177,6 +180,21 @@ internal fun FeedScreen(
         val listState = viewModel.scroll
         val gridState = rememberLazyStaggeredGridState()
         val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        // 云端追更取消：写 pixiv 网页追更接口，成功后再刷新列表。
+        val unwatchCloud: (SeriesRef) -> Unit = remember(scope, context, viewModel) {
+            { ref ->
+                scope.launch {
+                    val outcome = SeriesSync.push(ref, watched = false)
+                    Toast.makeText(
+                        context.applicationContext,
+                        SeriesSync.pushMessage(outcome, watched = false),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    if (outcome == SeriesSync.PushOutcome.SYNCED) viewModel.refreshCloudWatch()
+                }
+            }
+        }
         // 切标签回到顶部（与排行页切榜单一致）；切主页 tab 回来时 remember 重新初始化，不会误重置
         var lastTab by remember { mutableIntStateOf(tab) }
         var lastSub by remember { mutableIntStateOf(sub) }
@@ -202,12 +220,14 @@ internal fun FeedScreen(
         val shelfEntries by SeriesStore.state.collectAsState()
         val shelfBusy by SeriesStore.busy.collectAsState()
         val shelfIssues by SeriesStore.issues.collectAsState()
-        val shelfRows = remember(shelfOwner, shelfFilter, shelfEntries) {
-            SeriesLibrary.shelf(shelfEntries.values, shelfOwner, shelfFilter)
+        // 关闭「本地追更」后追更列表只走 pixiv 云端：本地追更架不读、不检查更新。
+        val localSeries = AppSettings.effectiveLocalSeries
+        val shelfRows = remember(shelfOwner, shelfFilter, shelfEntries, localSeries) {
+            if (localSeries) SeriesLibrary.shelf(shelfEntries.values, shelfOwner, shelfFilter) else emptyList()
         }
-        LaunchedEffect(tab, shelfOwner, shelfFilter) {
+        LaunchedEffect(tab, shelfOwner, shelfFilter, localSeries) {
             if (tab == 1 && shelfOwner > 0) viewModel.ensureCloudWatchLoaded()
-            if (tab == 1 && shelfOwner > 0 && shelfRows.isNotEmpty()) SeriesStore.checkUpdates()
+            if (tab == 1 && localSeries && shelfOwner > 0 && shelfRows.isNotEmpty()) SeriesStore.checkUpdates()
         }
         // ── 追更列表 · pixiv 云端追更 ─────────────────────────
         val cloudWatchAll = viewModel.cloudWatch
@@ -396,6 +416,8 @@ internal fun FeedScreen(
                                 shelfNovel = shelfNovel,
                                 onShelfNovel = { viewModel.shelfNovel = it },
                                 showShelfTabs = showShelfTabs,
+                                localSeries = localSeries,
+                                onUnwatchCloud = unwatchCloud,
                                 cloudWatch = cloudWatch,
                                 cloudWatchLoading = cloudWatchLoading,
                                 cloudWatchError = cloudWatchError,
@@ -460,6 +482,8 @@ internal fun FeedScreen(
                                 shelfNovel = shelfNovel,
                                 onShelfNovel = { viewModel.shelfNovel = it },
                                 showShelfTabs = showShelfTabs,
+                                localSeries = localSeries,
+                                onUnwatchCloud = unwatchCloud,
                                 cloudWatch = cloudWatch,
                                 cloudWatchLoading = cloudWatchLoading,
                                 cloudWatchError = cloudWatchError,
@@ -557,6 +581,8 @@ private fun feedItems(
     shelfNovel: Boolean,
     onShelfNovel: (Boolean) -> Unit,
     showShelfTabs: Boolean,
+    localSeries: Boolean,
+    onUnwatchCloud: (SeriesRef) -> Unit,
     cloudWatch: List<WatchSeries>?,
     cloudWatchLoading: Boolean,
     cloudWatchError: String?,
@@ -657,34 +683,39 @@ private fun feedItems(
                         LoadFailure(cloudWatchError, onRetry = viewModel::refreshCloudWatch)
                     } else if (cloudWatchLoading || cloudWatch == null) {
                         LoadingNote()
-                    } else {
+                    } else if (localSeries) {
                         EmptyState(I18n.t(R.string.local_ui_0131), detail = I18n.t(R.string.local_ui_0029))
+                    } else {
+                        EmptyState(I18n.t(R.string.local_ui_0130))
                     }
                 }
                 return
             }
-            if (shelfRows.isEmpty()) {
-                emit.item(key = "shelf-empty", fullSpan = true) { EmptyState(I18n.t(R.string.local_ui_0072)) }
-            } else {
-                emit.item(key = "shelf-summary", fullSpan = true) {
-                    SeriesShelfSummary(
-                        rows = shelfRows,
-                        busy = shelfBusy,
-                        issues = shelfIssues,
-                        onCheckUpdates = { SeriesStore.checkUpdates() },
-                    )
-                }
-                emit.items(shelfRows, key = { it.key }, fullSpan = true, contentType = "series") { row ->
-                    SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
+            // 本地追更关闭时本地追更架整块不显示，只读 pixiv 云端追更。
+            if (localSeries) {
+                if (shelfRows.isEmpty()) {
+                    emit.item(key = "shelf-empty", fullSpan = true) { EmptyState(I18n.t(R.string.local_ui_0072)) }
+                } else {
+                    emit.item(key = "shelf-summary", fullSpan = true) {
+                        SeriesShelfSummary(
+                            rows = shelfRows,
+                            busy = shelfBusy,
+                            issues = shelfIssues,
+                            onCheckUpdates = { SeriesStore.checkUpdates() },
+                        )
+                    }
+                    emit.items(shelfRows, key = { it.key }, fullSpan = true, contentType = "series") { row ->
+                        SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
+                    }
                 }
             }
             if (!cloudWatch.isNullOrEmpty() || cloudWatchLoading || cloudWatchError != null) {
                 emit.item(key = "cloud-watch-header", fullSpan = true) {
-                    CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError)
+                    CloudWatchHeader(viewModel, cloudWatch, cloudWatchLoading, cloudWatchError, localSeries)
                 }
                 cloudWatch.orEmpty().forEach { series ->
                     emit.item(key = "cloud-watch-${series.ref.key}", fullSpan = true, contentType = "watch") {
-                        CloudWatchCard(series, onOpenSeries)
+                        CloudWatchCard(series, onOpenSeries, onUnwatch = { onUnwatchCloud(series.ref) })
                     }
                 }
             }
@@ -875,6 +906,7 @@ private fun CloudWatchHeader(
     list: List<WatchSeries>?,
     loading: Boolean,
     error: String?,
+    localSeries: Boolean = true,
 ) {
     val color = NexioTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -888,7 +920,11 @@ private fun CloudWatchHeader(
             loading || list == null -> LoadingNote()
             list.isEmpty() -> EmptyState(I18n.t(R.string.local_ui_0130))
             else -> NexioText(
-                text = "来自 pixiv 账号的追更列表，和官网保持同步喵",
+                text = if (localSeries) {
+                    "来自 pixiv 账号的追更列表，和官网保持同步喵"
+                } else {
+                    "本地追更已关闭，这里直接读取 pixiv 云端追更，可随时取消追更喵"
+                },
                 style = NexioTheme.textStyles.footnote2,
                 color = color,
             )
@@ -898,7 +934,11 @@ private fun CloudWatchHeader(
 
 /** pixiv 云端追更里的一部系列（小说 / 漫画）。 */
 @Composable
-private fun CloudWatchCard(series: WatchSeries, onOpenSeries: (SeriesRef) -> Unit) {
+private fun CloudWatchCard(
+    series: WatchSeries,
+    onOpenSeries: (SeriesRef) -> Unit,
+    onUnwatch: (() -> Unit)? = null,
+) {
     val color = NexioTheme.colorScheme.onSurfaceVariant
     val kind = I18n.t(if (series.ref.novel) R.string.novel else R.string.manga)
     val fallback = I18n.t(if (series.ref.novel) R.string.novel_series else R.string.manga_series)
@@ -928,6 +968,16 @@ private fun CloudWatchCard(series: WatchSeries, onOpenSeries: (SeriesRef) -> Uni
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (onUnwatch != null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    FlatTextButton(
+                        text = I18n.t(R.string.unfollow_series),
+                        onClick = onUnwatch,
+                        minHeight = 34.dp,
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
         }
     }

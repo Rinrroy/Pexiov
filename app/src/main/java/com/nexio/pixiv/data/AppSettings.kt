@@ -149,10 +149,15 @@ object AppSettings {
     /** 本地功能总开关：关掉后所有本地相关选项都按关闭处理。 */
     var localFeaturesEnabled by mutableStateOf(true)
         private set
+    /** 本地追更：关掉后追更列表改从 pixiv 云端追更获取，不再写本地追更架。 */
+    var localSeriesEnabled by mutableStateOf(true)
+        private set
 
     /** 实际生效值：总开关关掉时，本地相关选项一律按「不走本地」处理。 */
     val effectiveBookmarkSkipLocal: Boolean
         get() = !localFeaturesEnabled || bookmarkSkipLocal
+    val effectiveLocalSeries: Boolean
+        get() = localFeaturesEnabled && localSeriesEnabled
     val effectiveFavoritesHideLocal: Boolean
         get() = !localFeaturesEnabled || favoritesHideLocal
     val effectiveBookmarkHideSyncLocal: Boolean
@@ -191,6 +196,11 @@ object AppSettings {
     fun updateLocalFeaturesEnabled(value: Boolean) {
         localFeaturesEnabled = value
         persistBoolean(PrefsKeys.LOCAL_FEATURES_ENABLED, value)
+    }
+
+    fun updateLocalSeriesEnabled(value: Boolean) {
+        localSeriesEnabled = value
+        persistBoolean(PrefsKeys.LOCAL_SERIES_ENABLED, value)
     }
     /** 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。 */
     var gridColumns by mutableIntStateOf(2)
@@ -383,6 +393,7 @@ object AppSettings {
         bookmarkHideSyncLocal = prefs.getBoolean(PrefsKeys.BOOKMARK_HIDE_SYNC_LOCAL, false)
         hideLocalHistory = prefs.getBoolean(PrefsKeys.HIDE_LOCAL_HISTORY, false)
         localFeaturesEnabled = prefs.getBoolean(PrefsKeys.LOCAL_FEATURES_ENABLED, true)
+        localSeriesEnabled = prefs.getBoolean(PrefsKeys.LOCAL_SERIES_ENABLED, true)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()

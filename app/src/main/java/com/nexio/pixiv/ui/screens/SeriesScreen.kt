@@ -43,6 +43,8 @@ import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.CloudWatchStore
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
@@ -81,9 +83,21 @@ internal fun SeriesScreen(
     val filter = SeriesFilter.current()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // 关闭本地追更后，追更状态来自 pixiv 云端追更，不再读写本地追更架。
+    val localSeries = AppSettings.effectiveLocalSeries
     key(owner, ref.key, filter) {
         val entries by SeriesStore.state.collectAsState()
         val entry = entries["$owner/${ref.key}"]
+        LaunchedEffect(owner, ref.key, localSeries) {
+            if (localSeries || owner <= 0) return@LaunchedEffect
+            try {
+                CloudWatchStore.ensureLoaded(owner)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // 拉不到云端追更 id 时按未追更显示；点追更仍会走云端接口并给出提示。
+            }
+        }
         var page by remember { mutableStateOf<SeriesPage?>(null) }
         var loading by remember { mutableStateOf(true) }
         var problem by remember { mutableStateOf<String?>(null) }
@@ -121,7 +135,7 @@ internal fun SeriesScreen(
         val rows = data?.chapters.orEmpty()
         val read = entry?.read.orEmpty()
         val latest = data?.latest
-        val followed = entry?.followed == true
+        val followed = if (localSeries) entry?.followed == true else CloudWatchStore.contains(owner, ref)
         val title = if (ref.novel) R.string.novel_series else R.string.manga_series
         SeriesList(
             title = t(title),
@@ -150,15 +164,22 @@ internal fun SeriesScreen(
                                 text = t(if (followed) R.string.unfollow_series else R.string.follow_series),
                                 onClick = {
                                     val watched = !followed
-                                    if (followed) {
-                                        SeriesStore.unfollow(owner, ref)
-                                    } else if (data != null) {
-                                        SeriesStore.follow(owner, data)
-                                    } else {
+                                    if (localSeries) {
+                                        if (followed) {
+                                            SeriesStore.unfollow(owner, ref)
+                                        } else if (data != null) {
+                                            SeriesStore.follow(owner, data)
+                                        } else {
+                                            return@FlatTextButton
+                                        }
+                                    } else if (!followed && data == null) {
                                         return@FlatTextButton
                                     }
                                     scope.launch {
                                         val outcome = SeriesSync.push(ref, watched)
+                                        if (!localSeries && outcome == SeriesSync.PushOutcome.SYNCED) {
+                                            CloudWatchStore.mark(owner, ref, watched)
+                                        }
                                         Toast.makeText(
                                             context.applicationContext,
                                             SeriesSync.pushMessage(outcome, watched),
@@ -231,12 +252,15 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
     val busy by SeriesStore.busy.collectAsState()
     val issues by SeriesStore.issues.collectAsState()
     val syncing by SeriesSync.syncing.collectAsState()
-    val rows = remember(owner, filter, entries) { SeriesLibrary.shelf(entries.values, owner, filter) }
+    val localSeries = AppSettings.effectiveLocalSeries
+    val rows = remember(owner, filter, entries, localSeries) {
+        if (localSeries) SeriesLibrary.shelf(entries.values, owner, filter) else emptyList()
+    }
     var shelfNovel by remember { mutableStateOf(false) }
     val kindRows = remember(rows, shelfNovel) { rows.filter { it.ref.novel == shelfNovel } }
     // 仅在进入追更架或切换账号、过滤规则时检查，避免新快照触发重复请求。
-    LaunchedEffect(owner, filter) {
-        if (owner > 0 && rows.isNotEmpty()) SeriesStore.checkUpdates()
+    LaunchedEffect(owner, filter, localSeries) {
+        if (localSeries && owner > 0 && rows.isNotEmpty()) SeriesStore.checkUpdates()
     }
     val context = LocalContext.current
     key(owner, filter) {
@@ -248,8 +272,12 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
                 Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
             }
         }
-        SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues, shelfNovel)) { list ->
+        SeriesList(t(R.string.series_tracking), onBack, listOf(rows, busy, issues, shelfNovel, localSeries)) { list ->
             if (owner <= 0) return@SeriesList
+            if (!localSeries) {
+                stateItem(list) { EmptyState(t(R.string.local_series_enabled_summary)) }
+                return@SeriesList
+            }
             if (rows.isEmpty() && (busy || syncing)) {
                 item(key = "shelf-skeleton") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

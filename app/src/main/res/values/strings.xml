@@ -729,6 +729,8 @@
     <string name="local_features_group">Local features</string>
     <string name="local_features">Enable local features</string>
     <string name="local_features_summary">When off, local likes and local history are not used and My likes only shows Public / Private</string>
+    <string name="local_series_enabled">Local series</string>
+    <string name="local_series_enabled_summary">When off, the followed list only reads pixiv cloud follows and can unfollow from there; the local shelf and Series shortcut are hidden</string>
     <string name="bookmark_hide_sync_local">Hide the Sync public bookmarks button</string>
     <string name="bookmark_hide_sync_local_summary">Hide the sync public bookmarks entry in the account section on the My page</string>
     <string name="hide_local_history">Hide local history</string>

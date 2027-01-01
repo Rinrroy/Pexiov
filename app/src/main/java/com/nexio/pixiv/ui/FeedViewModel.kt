@@ -183,6 +183,7 @@ class FeedViewModel(
                     cloudWatch = null
                     cloudWatchLoading = false
                     cloudWatchError = null
+                    com.nexio.pixiv.data.CloudWatchStore.reset()
                     page = null
                     scroll = LazyListState()
                     failedOffset = null
@@ -316,7 +317,10 @@ class FeedViewModel(
         cloudWatchJob = viewModelScope.launch {
             try {
                 val list = com.nexio.pixiv.data.WatchlistApi.load(account)
-                if (account == FollowFeed.owner) cloudWatch = list
+                if (account == FollowFeed.owner) {
+                    cloudWatch = list
+                    com.nexio.pixiv.data.CloudWatchStore.set(account, list.map { it.ref })
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: com.nexio.pixiv.data.WatchWebLoginError) {

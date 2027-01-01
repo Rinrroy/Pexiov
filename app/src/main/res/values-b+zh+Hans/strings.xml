@@ -724,6 +724,8 @@
     <string name="local_features_group">本地功能</string>
     <string name="local_features">启用本地功能</string>
     <string name="local_features_summary">关闭后不写入本地喜欢与本地历史，「我的喜欢」只显示公开 / 私密</string>
+    <string name="local_series_enabled">本地追更</string>
+    <string name="local_series_enabled_summary">关闭后追更列表只读 pixiv 云端追更并可在列表里取消追更，不再写入本地追更架，「我的」页隐藏系列追更入口</string>
     <string name="bookmark_hide_sync_local">隐藏「同步公开收藏」按键</string>
     <string name="bookmark_hide_sync_local_summary">「我的」页账号区不再显示同步公开收藏入口</string>
     <string name="hide_local_history">隐藏本地历史记录</string>
