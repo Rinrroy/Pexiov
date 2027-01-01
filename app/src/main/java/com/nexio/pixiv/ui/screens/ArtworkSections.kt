@@ -54,6 +54,7 @@ import com.nexio.pixiv.ui.components.PageCountBadge
 import com.nexio.pixiv.ui.components.RetryNote
 import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.components.formatCount
+import com.nexio.pixiv.ui.components.rememberCommentTranslation
 import com.nexio.pixiv.ui.morph.hiddenWhileMorphSource
 import com.nexio.pixiv.ui.morph.morphSourceBounds
 import com.nexio.pixiv.ui.morph.rememberMorphSourceBounds
@@ -225,6 +226,7 @@ internal fun ArtworkDiscussion(
         }
         Column(modifier = Modifier.fillMaxWidth()) {
             state.items.forEachIndexed { index, comment ->
+                val translation = rememberCommentTranslation(comment)
                 if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 44.dp))
                 Column(
                     modifier = Modifier
@@ -239,8 +241,13 @@ internal fun ArtworkDiscussion(
                     Column(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        CommentItem(comment, onOpenUser)
-                        CommentActions(comment, onReply = composer::open, onDelete = composer::askDelete)
+                        CommentItem(comment, onOpenUser, translation = translation)
+                        CommentActions(
+                            comment,
+                            onReply = composer::open,
+                            onDelete = composer::askDelete,
+                            translation = translation,
+                        )
                     }
                 }
             }

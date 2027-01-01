@@ -80,6 +80,26 @@ fun rememberTranslatedText(text: String, official: String = ""): TranslatedText 
     }
 }
 
+/** 触发一次翻译：自管 [TranslatedText.loading]；成功写入译文并返回 true，失败返回 false。 */
+internal suspend fun TranslatedText.translateNow(context: android.content.Context, language: String): Boolean {
+    setLoading(true)
+    return try {
+        val result = TagAbstractTranslation.translate(context, original, language, official)
+        if (result.isNullOrBlank()) {
+            false
+        } else {
+            apply(result)
+            true
+        }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        false
+    } finally {
+        setLoading(false)
+    }
+}
+
 /**
  * 翻译小胶囊：未翻显示「翻译」，翻好显示「看译文 / 看原文」，翻译中显示「翻译中…」。
  * 点了先看官方译文，没有就谷歌翻译；不需要先配置 AI 引擎。
@@ -107,33 +127,8 @@ fun TranslatePill(
                     state.loading -> Unit
                     state.hasTranslation -> state.toggle()
                     else -> scope.launch {
-                        state.setLoading(true)
-                        try {
-                            val result = TagAbstractTranslation.translate(
-                                context,
-                                state.original,
-                                language,
-                                state.official,
-                            )
-                            if (result.isNullOrBlank()) {
-                                Toast.makeText(
-                                    context,
-                                    t(R.string.translation_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            } else {
-                                state.apply(result)
-                            }
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (_: Exception) {
-                            Toast.makeText(
-                                context,
-                                t(R.string.translation_failed),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        } finally {
-                            state.setLoading(false)
+                        if (!state.translateNow(context, language)) {
+                            Toast.makeText(context, t(R.string.translation_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

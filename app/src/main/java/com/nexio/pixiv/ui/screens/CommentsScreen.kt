@@ -59,6 +59,7 @@ import com.nexio.pixiv.ui.components.commentRowFullBleed
 import com.nexio.pixiv.ui.components.commentTextWithinLimit
 import com.nexio.pixiv.ui.components.followLoadMore
 import com.nexio.pixiv.ui.components.rememberCommentComposerState
+import com.nexio.pixiv.ui.components.rememberCommentTranslation
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.stateItem
 import kotlinx.coroutines.launch
@@ -365,8 +366,14 @@ private fun CommentThread(
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             ) {
-                CommentItem(comment = comment, onOpenUser = onOpenUser)
-                CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+                val translation = rememberCommentTranslation(comment)
+                CommentItem(comment = comment, onOpenUser = onOpenUser, translation = translation)
+                CommentActions(
+                    comment = comment,
+                    onReply = onReply,
+                    onDelete = onDelete,
+                    translation = translation,
+                )
             }
         }
         if (comment.hasReplies && !replyExpanded) {
@@ -386,14 +393,22 @@ private fun CommentThread(
                 replies.forEachIndexed { index, reply ->
                     if (index > 0) HorizontalDivider(modifier = Modifier.padding(start = 36.dp))
                     Column(Modifier.fillMaxWidth()) {
+                        val replyTranslation = rememberCommentTranslation(reply)
                         CommentItem(
                             comment = reply,
                             onOpenUser = onOpenUser,
                             avatarSize = 26.dp,
                             small = true,
+                            translation = replyTranslation,
                         )
                         // 回复线程只支持删自己的（回复某条回复时 parent 要传根评论，这里先不给入口）
-                        CommentActions(comment = reply, onReply = null, onDelete = onDelete, indent = 36.dp)
+                        CommentActions(
+                            comment = reply,
+                            onReply = null,
+                            onDelete = onDelete,
+                            indent = 36.dp,
+                            translation = replyTranslation,
+                        )
                     }
                 }
                 if (replyBusy) {

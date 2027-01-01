@@ -71,6 +71,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.shape.ContinuousCapsule
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
+import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.CommentFailure
 import com.nexio.pixiv.data.CommentsApi
@@ -216,11 +217,17 @@ internal fun InlineCommentsSection(
                     state.items.isEmpty() && state.loaded -> EmptyState(t(R.string.no_comments_yet))
                     else -> {
                         state.items.forEach { comment ->
+                            val translation = rememberCommentTranslation(comment)
                             CommentCard(
                                 onClick = onReply?.let { reply -> { reply(comment) } },
                             ) {
-                                CommentItem(comment = comment, onOpenUser = onOpenUser)
-                                CommentActions(comment = comment, onReply = onReply, onDelete = onDelete)
+                                CommentItem(comment = comment, onOpenUser = onOpenUser, translation = translation)
+                                CommentActions(
+                                    comment = comment,
+                                    onReply = onReply,
+                                    onDelete = onDelete,
+                                    translation = translation,
+                                )
                             }
                         }
                     }
@@ -310,12 +317,17 @@ internal fun CommentActions(
     onDelete: ((WorkComment) -> Unit)?,
     modifier: Modifier = Modifier,
     indent: Dp = 44.dp,
+    /** 评论译文按钮（翻译 / 看译文 / 看原文）；null 时不显示。 */
+    translation: TranslatedText? = null,
 ) {
     val mine = comment.userId > 0L && comment.userId == AuthManager.userId
     val showDelete = onDelete != null && mine
     val showDate = comment.date.isNotBlank()
-    if (!showDate && onReply == null && !showDelete) return
+    if (!showDate && onReply == null && !showDelete && translation == null) return
     val scheme = NexioTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val language = AiSettings.resolvedTargetLang
     Row(
         modifier = modifier.fillMaxWidth().padding(start = indent, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -328,6 +340,26 @@ internal fun CommentActions(
                 color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
                 maxLines = 1,
             )
+        }
+        if (translation != null) {
+            val label = when {
+                translation.loading -> t(R.string.translating) + "…"
+                translation.hasTranslation ->
+                    if (translation.showingTranslation) t(R.string.view_original_text) else t(R.string.translation)
+                else -> t(R.string.translate)
+            }
+            val tint = if (translation.showingTranslation) scheme.primary else scheme.onSurfaceVariant
+            CommentActionText(text = label, color = tint) {
+                when {
+                    translation.loading -> Unit
+                    translation.hasTranslation -> translation.toggle()
+                    else -> scope.launch {
+                        if (!translation.translateNow(context, language)) {
+                            Toast.makeText(context, t(R.string.translation_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
         }
         if (onReply != null) {
             // 回复只是文案，不再单独作为按钮；点击整条评论的任意空白/正文区域都会触发回复。
@@ -364,6 +396,16 @@ private fun CommentActionText(text: String, color: androidx.compose.ui.graphics.
 }
 
 /**
+ * 评论翻译状态：贴纸评论与空正文没有可翻的文字，返回 null（不显示翻译入口）。
+ */
+@Composable
+internal fun rememberCommentTranslation(comment: WorkComment): TranslatedText? {
+    val text = if (comment.stampId.isNullOrBlank()) comment.text else ""
+    val state = rememberTranslatedText(text)
+    return state.takeIf { text.isNotBlank() }
+}
+
+/**
  * 一条评论的行：头像 + 名字 + 正文（或表情贴纸图）。
  * 时间已移到下方 [CommentActions] 的「回复」左侧。
  *
@@ -378,6 +420,8 @@ internal fun CommentItem(
     modifier: Modifier = Modifier,
     avatarSize: Dp = 34.dp,
     small: Boolean = false,
+    /** 评论译文状态；看译文时正文换成译文（回复前缀仍保留原文作者名）。 */
+    translation: TranslatedText? = null,
 ) {
     val scheme = NexioTheme.colorScheme
     val openUser = onOpenUser?.takeIf { comment.userId > 0L }
@@ -422,9 +466,14 @@ internal fun CommentItem(
                 )
             } else {
                 val prefix = comment.replyToName?.let { t(R.string.reply_prefix).format(it) } ?: ""
-                if (prefix.isNotEmpty() || comment.text.isNotBlank()) {
+                val body = if (translation != null && translation.showingTranslation) {
+                    translation.translated?.takeIf { it.isNotBlank() } ?: comment.text
+                } else {
+                    comment.text
+                }
+                if (prefix.isNotEmpty() || body.isNotBlank()) {
                     NexioText(
-                        text = prefix + comment.text,
+                        text = prefix + body,
                         style = if (small) NexioTheme.textStyles.footnote1 else NexioTheme.textStyles.body2,
                         color = scheme.onSurface,
                     )
