@@ -116,18 +116,19 @@ internal fun AutoRefillWhenHidden(
 }
 
 /**
- * 「含 R-18 的 app-api 请求口径」（[ContentFilter.r18Wanted]）变化时回调一次，首次组合不触发。
+ * 「含 R-18 的 app-api 请求口径」（[ContentFilter.r18Wanted]）或「R-18 限制」档位变化时
+ * 回调一次，首次组合不触发。
  *
- * 口径决定 URL 里的 `filter=for_ios` / `for_android`，已经拉下来的列表是旧口径的产物，
- * 需要页面重拉一次才能真的拿到（或去掉）R-18 内容。
+ * 口径决定 URL 里的 `filter=for_ios` / `for_android`，档位（全部 / 仅安全 / 仅 R-18）决定
+ * 推荐页首屏是普通推荐还是 R-18 排行；已经拉下来的列表是旧口径的产物，需要页面重拉一次。
  */
 @Composable
 internal fun OnR18FeedModeChange(onChange: () -> Unit) {
-    val wanted = ContentFilter.r18Wanted()
-    var last by remember { mutableStateOf(wanted) }
-    LaunchedEffect(wanted) {
-        if (last == wanted) return@LaunchedEffect
-        last = wanted
+    val key = ContentFilter.r18Wanted() to AppSettings.r18Scope
+    var last by remember { mutableStateOf(key) }
+    LaunchedEffect(key) {
+        if (last == key) return@LaunchedEffect
+        last = key
         onChange()
     }
 }

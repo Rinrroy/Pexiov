@@ -15,6 +15,7 @@ import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelBatch
+import com.nexio.pixiv.data.NovelRankingMode
 import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.PixivisionApi
 import com.nexio.pixiv.data.PixivisionItem
@@ -50,6 +51,8 @@ class RecommendViewModel internal constructor(
     private val r18Novels: suspend () -> List<Novel> = { emptyList() },
     /** 仅 R-18 口径下的插画续页：app-api R-18 排行（日 / 周 / 男性向 / 女性向）。 */
     private val r18Ranking: suspend (RankingMode, Int, String?) -> List<Illust> = { _, _, _ -> emptyList() },
+    /** 没有官网网页登录态时小说推荐的兜底：app-api R-18 排行。 */
+    private val r18NovelRanking: suspend (NovelRankingMode, Int, String?) -> List<Novel> = { _, _, _ -> emptyList() },
     scope: CoroutineScope? = null,
 ) : ViewModel() {
     constructor() : this(PixivRepository())
@@ -64,6 +67,7 @@ class RecommendViewModel internal constructor(
         { R18Recommend.mangas() },
         { R18Recommend.novels() },
         repository::rankingR18,
+        { mode, page, date -> repository.novelRankingPage(mode, page, date).items },
     )
 
     private val requests = scope ?: viewModelScope
@@ -231,7 +235,15 @@ class RecommendViewModel internal constructor(
         // 特辑卡片单独拉：它挂了不影响推荐列表
         featureJob = request(features) { result -> result.onSuccess { pixivision = it } }
         job = request({
-            if (r18Only) loadR18IllustFirstPage() else withR18Top({ illustrations(null) }) { r18Illusts() }
+            if (r18Only) {
+                loadR18IllustFirstPage()
+            } else {
+                withR18Top(
+                    batch = { illustrations(null) },
+                    r18 = { r18Illusts() },
+                    fallback = { r18Ranking(RankingMode.DAILY_R18, 1, null) },
+                )
+            }
         }) { result ->
             result
                 .onSuccess { batch ->
@@ -295,7 +307,13 @@ class RecommendViewModel internal constructor(
         mangaLoadingMore = false
         mangaRefreshing = isRefresh
         mangaLoading = !isRefresh
-        mangaJob = request({ withR18Top({ manga(null) }) { r18Mangas() } }) { result ->
+        mangaJob = request({
+            withR18Top(
+                batch = { manga(null) },
+                r18 = { r18Mangas() },
+                fallback = { r18Ranking(RankingMode.DAILY_R18, 1, null).filter(Illust::isManga) },
+            )
+        }) { result ->
             result
                 .onSuccess { batch ->
                     mangaPages.replace(batch.items, keepAsIs = true)
@@ -318,7 +336,13 @@ class RecommendViewModel internal constructor(
         novelsLoadingMore = false
         novelsRefreshing = isRefresh
         novelsLoading = !isRefresh
-        novelsJob = request({ withR18TopNovels({ novelPage(null) }) { r18Novels() } }) { result ->
+        novelsJob = request({
+            withR18TopNovels(
+                batch = { novelPage(null) },
+                r18 = { r18Novels() },
+                fallback = { r18NovelRanking(NovelRankingMode.DAILY_R18, 1, null) },
+            )
+        }) { result ->
             result
                 .onSuccess { batch ->
                     novelPages.replace(batch.items, keepAsIs = true)
@@ -338,22 +362,38 @@ class RecommendViewModel internal constructor(
      * 「仅 R-18」口径下 R-18 就是主内容，整块放前面；「全部」口径只掺 [R18_MIX_LIMIT] 条、
      * 均匀撒开，免得推荐页变成一整屏 R-18。
      * 两路并发：官网首页整包很大，串行会把首屏拖成「app-api 时间 + 官网时间」。
+     * 官网 R-18 首页需要应用内网页登录 Cookie；没有 Cookie / 官网返回空时退回 [fallback]
+     * （app-api R-18 排行），这样只登录了 App 令牌也能在推荐里看到 R-18。
      */
-    private suspend fun withR18Top(batch: suspend () -> RecommendBatch, r18: suspend () -> List<Illust>): RecommendBatch =
-        coroutineScope {
-            val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
-            val base = batch()
-            val extra = extraTask?.await().orEmpty()
-            if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Illust::id))
+    private suspend fun withR18Top(
+        batch: suspend () -> RecommendBatch,
+        r18: suspend () -> List<Illust>,
+        fallback: suspend () -> List<Illust> = { emptyList() },
+    ): RecommendBatch = coroutineScope {
+        val extraTask = if (ContentFilter.r18Wanted()) {
+            async { r18OrEmpty(r18).ifEmpty { r18OrEmpty(fallback) } }
+        } else {
+            null
         }
+        val base = batch()
+        val extra = extraTask?.await().orEmpty()
+        if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Illust::id))
+    }
 
-    private suspend fun withR18TopNovels(batch: suspend () -> NovelBatch, r18: suspend () -> List<Novel>): NovelBatch =
-        coroutineScope {
-            val extraTask = if (ContentFilter.r18Wanted()) async { r18OrEmpty(r18) } else null
-            val base = batch()
-            val extra = extraTask?.await().orEmpty()
-            if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Novel::id))
+    private suspend fun withR18TopNovels(
+        batch: suspend () -> NovelBatch,
+        r18: suspend () -> List<Novel>,
+        fallback: suspend () -> List<Novel> = { emptyList() },
+    ): NovelBatch = coroutineScope {
+        val extraTask = if (ContentFilter.r18Wanted()) {
+            async { r18OrEmpty(r18).ifEmpty { r18OrEmpty(fallback) } }
+        } else {
+            null
         }
+        val base = batch()
+        val extra = extraTask?.await().orEmpty()
+        if (extra.isEmpty()) base else base.copy(items = mergeR18(base.items, extra, Novel::id))
+    }
 
     /** 按当前 R-18 限制口径合并 R-18 推荐：仅 R-18 整块在前，其余口径只少量掺进主流。 */
     private fun <T> mergeR18(base: List<T>, extra: List<T>, idOf: (T) -> Long): List<T> =
