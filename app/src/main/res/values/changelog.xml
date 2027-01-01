@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_1_5">
+        <item>Recommend with R-18 restriction set to R-18 only now starts from pixiv R-18 recommendations and no longer turns into a ranking list; below that, ranking is only used to fill in.</item>
+        <item>Under the All setting, R-18 items are sprinkled in a small amount (up to 6) instead of filling the whole feed; under R-18 only they stay as a full block.</item>
+        <item>Sync public bookmarks now imports pixiv novel bookmarks too (adds what is missing locally; local likes are never removed).</item>
+        <item>Series shelf: titles use theme colors on dark mode, and following cards now show the work cover thumbnail.</item>
+    </string-array>
     <string-array name="changelog_1_7_1_4">
         <item>Tag mutes now support * wildcards (prefix, suffix, or anywhere), and Unmute page adds one-tap presets: Tanbi / BL, Futanari / Otokonoko, and GL / Yuri.</item>
         <item>Local features adds a Local series switch: when off, the following list only reads pixiv cloud follows and you can unfollow right from each card; the local shelf and the Series shortcut in Profile are hidden.</item>
