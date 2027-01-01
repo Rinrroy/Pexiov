@@ -46,8 +46,28 @@ object SaveFileName {
         else -> "插画"
     }
 
-    /** 图片的二级目录；[byType] 关掉时返回空串，直接落在 Pictures/NexioPixiv 下。 */
+    /** 图片的二级目录；[byType] 关掉时返回空串，直接落在相册根目录下。 */
     fun imageSubDir(type: Int, byType: Boolean): String = if (byType) typeFolder(type) else ""
+
+    /** 相册保存位置（Pictures 下的根目录）默认值。 */
+    const val DEFAULT_GALLERY_FOLDER = "NexioPixiv"
+
+    /**
+     * 规范化相册根目录：只允许 Pictures 下的相对子目录，逐段清掉非法字符与 . / ..
+     * 空串或全被清掉时回退默认目录，最多保留三层。
+     */
+    fun galleryFolder(raw: String): String {
+        val parts = raw.split('/', '\\')
+            .map { clean(it) }
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+        return parts.take(3).joinToString("/").ifEmpty { DEFAULT_GALLERY_FOLDER }
+    }
+
+    /** MediaStore 的 RELATIVE_PATH：Pictures / 自定义根目录 / 类型子目录。 */
+    fun galleryRelativePath(root: String, subDir: String): String =
+        listOf("Pictures", galleryFolder(root), subDir.trim('/'))
+            .filter { it.isNotBlank() }
+            .joinToString("/")
 
     /** 清掉非法字符与多余空白，单段最多 48 个字。 */
     private fun clean(raw: String): String =

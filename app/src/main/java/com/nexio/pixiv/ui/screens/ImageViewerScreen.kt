@@ -195,6 +195,7 @@ fun ImageViewerScreen(
     aspectRatio: Float = 0f,
     thumbs: List<String> = emptyList(),
     illustId: Long = 0L,
+    illustUserId: Long = 0L,
     title: String = "",
     userName: String = "",
     illustType: Int = 0,
@@ -305,7 +306,7 @@ fun ImageViewerScreen(
     val toggleChrome: () -> Unit = { chromeVisible.value = !chromeVisible.value }
 
     fun savePages(indices: List<Int>) {
-        val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices)
+        val added = DownloadQueue.enqueue(illustId, title, userName, illustType, pages, indices, userId = illustUserId)
         saveNotice.value?.cancel()
         saveState.value = when {
             indices.none { !pages.getOrNull(it).isNullOrBlank() } -> t(R.string.no_original_image_url_available)
@@ -1731,6 +1732,7 @@ data class ViewerRequest(
     val aspectRatio: Float = 0f,
     val thumbs: List<String> = emptyList(),
     val illustId: Long = 0L,
+    val userId: Long = 0L,
     val title: String = "",
     val userName: String = "",
     val illustType: Int = 0,
@@ -2208,6 +2210,7 @@ internal fun ViewerOverlayHost(
             aspectRatio = request.aspectRatio,
             thumbs = request.thumbs,
             illustId = request.illustId,
+            illustUserId = request.userId,
             title = request.title,
             userName = request.userName,
             illustType = request.illustType,

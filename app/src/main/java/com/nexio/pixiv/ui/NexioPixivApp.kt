@@ -559,6 +559,7 @@ private fun NexioPixivAppContent(
             }
         }
         loadedFavorites = favoritesStore
+        com.nexio.pixiv.data.LikeAutomation.favorites = favoritesStore
         // 首帧后再补加载非首屏必需的存储：通知开关只在通知页用（进通知页还会再读一次），
         // 标签对照表只用于屏蔽反查 / 标签联想；两者都不参与首屏渲染，不挡在首帧前面。
         scope.launch(Dispatchers.IO) {

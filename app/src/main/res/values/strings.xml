@@ -641,6 +641,15 @@
     <string name="loading_related">Loading related works…</string>
     <string name="remove_record">Remove record</string>
     <string name="remove">Remove</string>
+    <string name="gallery_save_location">Gallery save location</string>
+    <string name="gallery_save_location_hint">Folder under Pictures (subfolders allowed)</string>
+    <string name="like_download_actions">Likes &amp; downloads</string>
+    <string name="auto_follow_artist_on_like">Follow artist after liking</string>
+    <string name="auto_follow_artist_on_like_summary">Follows the artist when you like a work (sign-in required)</string>
+    <string name="auto_download_on_like">Auto-download on like</string>
+    <string name="auto_download_on_like_summary">Adds the original images to the download queue when you like a work</string>
+    <string name="auto_like_on_download">Auto-like on download</string>
+    <string name="auto_like_on_download_summary">Also likes the work on pixiv when you download it</string>
     <string name="gallery_save_order">Gallery save order</string>
     <string name="forward_matches_app_page_order">First page first</string>
     <string name="reverse_last_page_first">Last page first</string>

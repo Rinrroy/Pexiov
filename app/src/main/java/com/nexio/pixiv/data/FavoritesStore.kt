@@ -270,7 +270,8 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
 
     private fun notify(@StringRes message: Int) = Toast.makeText(app, I18n.t(message), Toast.LENGTH_SHORT).show()
 
-    fun toggle(illust: Illust) {
+    /** 切换喜欢；[automate] 为 true 时加上喜欢后按设置联动自动关注画师 / 自动下载。 */
+    fun toggle(illust: Illust, automate: Boolean = true) {
         if (illust.id <= 0 || editor != null) return
         val owner = BookmarkApi.owner
         resetAccount(owner)
@@ -286,6 +287,7 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
             } else {
                 if (skipLocal) markLiked(owner, illust.id, true) else saveDevice(listOf(illust) + device)
                 Analytics.log("bookmark_add")
+                if (automate) LikeAutomation.onLiked(illust)
                 if (owner > 0) startEnsureSync(owner, illust.id, quiet = false, previous = previous)
             }
             return
@@ -297,7 +299,13 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         }
         if (skipLocal) markLiked(owner, illust.id, true) else saveDevice(listOf(illust) + device)
         Analytics.log("bookmark_add")
+        if (automate) LikeAutomation.onLiked(illust)
         if (owner > 0) syncOne(owner, illust.id)
+    }
+
+    /** 下载队列触发的自动喜欢：只补上喜欢，不再触发自动关注 / 自动下载。 */
+    internal fun likeAutomatically(illust: Illust) {
+        toggle(illust, automate = false)
     }
 
     /**
@@ -333,10 +341,12 @@ class FavoritesStore(context: Context, private val scope: CoroutineScope) {
         if (syncing(illust.id)) return
         // 「收藏不经本地」：只同步账号收藏，不写入本地喜欢列表（爱心仍点亮）。
         val skipLocal = AppSettings.effectiveBookmarkSkipLocal && owner > 0
-        if (!contains(illust.id)) {
+        val added = !contains(illust.id)
+        if (added) {
             if (skipLocal) markLiked(owner, illust.id, true) else saveDevice(listOf(illust) + device)
         }
         Analytics.log("bookmark_add")
+        if (added) LikeAutomation.onLiked(illust)
         if (owner <= 0) return
         val intent = if (visibility == BookmarkVisibility.PRIVATE) BookmarkIntent.Private else BookmarkIntent.Public
         val retryingPrivate = unconfirmed["$owner/${illust.id}"] == BookmarkIntent.Private

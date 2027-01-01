@@ -1,20 +1,35 @@
 package com.nexio.pixiv.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.arrowpreference.ArrowPreference
+import com.haooz.nexioui.button.ButtonDefaults
+import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.dropdown.DropdownEntry
 import com.haooz.nexioui.dropdown.DropdownItem
 import com.haooz.nexioui.dropdown.OptionDropdownMenu
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
+import com.haooz.nexioui.overlaydialog.OverlayDialog
+import com.haooz.nexioui.overlaydialog.overlayDialogBackdrop
 import com.haooz.nexioui.scaffold.Scaffold
+import com.haooz.nexioui.textfield.TextField
 import com.haooz.nexioui.theme.NexioTheme
 import com.haooz.softglass.backdrop.GlassBackdrop
 import com.nexio.pixiv.R
@@ -652,13 +667,23 @@ internal fun DynamicSettingsScreen(onBack: () -> Unit) {
     }
 }
 
-/** 保存设置：命名、保存顺序与分类文件夹。 */
+/** 保存设置：命名、相册位置与顺序、分类文件夹，以及喜欢 / 下载联动开关。 */
 @Composable
 internal fun StorageSettingsScreen(onBack: () -> Unit) {
+    val folder = AppSettings.galleryFolder
+    var editFolder by remember { mutableStateOf(false) }
     SettingsSubScaffold(
         title = t(R.string.local_ui_0014),
         onBack = onBack,
-        recordKey = listOf(AppSettings.renameOnSave, AppSettings.saveOrder, AppSettings.saveByType),
+        recordKey = listOf(
+            AppSettings.renameOnSave,
+            AppSettings.saveOrder,
+            AppSettings.saveByType,
+            folder,
+            AppSettings.autoFollowOnLike,
+            AppSettings.autoDownloadOnLike,
+            AppSettings.autoLikeOnDownload,
+        ),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.settings_files)) {
             SwitchPreference(
@@ -677,6 +702,12 @@ internal fun StorageSettingsScreen(onBack: () -> Unit) {
             )
         }
         SettingsGroup(title = t(R.string.settings_album)) {
+            ArrowPreference(
+                title = t(R.string.gallery_save_location),
+                summary = "Pictures/$folder",
+                onClick = { editFolder = true },
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
             OptionDropdownMenu(
                 entries = listOf(
                     DropdownEntry(
@@ -700,8 +731,72 @@ internal fun StorageSettingsScreen(onBack: () -> Unit) {
                 },
                 renderInRootScaffold = false,
                 liquidGlassBackdrop = backdrop,
-                modifier = Modifier.preferenceClip(RowPosition.Single),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
             )
+        }
+        SettingsGroup(title = t(R.string.like_download_actions)) {
+            SwitchPreference(
+                checked = AppSettings.autoFollowOnLike,
+                onCheckedChange = { AppSettings.updateAutoFollowOnLike(it) },
+                title = t(R.string.auto_follow_artist_on_like),
+                summary = t(R.string.auto_follow_artist_on_like_summary),
+                modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.autoDownloadOnLike,
+                onCheckedChange = { AppSettings.updateAutoDownloadOnLike(it) },
+                title = t(R.string.auto_download_on_like),
+                summary = t(R.string.auto_download_on_like_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
+            )
+            SwitchPreference(
+                checked = AppSettings.autoLikeOnDownload,
+                onCheckedChange = { AppSettings.updateAutoLikeOnDownload(it) },
+                title = t(R.string.auto_like_on_download),
+                summary = t(R.string.auto_like_on_download_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Last),
+            )
+        }
+        if (editFolder) {
+            GalleryFolderDialog(folder, backdrop) { editFolder = false }
+        }
+    }
+}
+
+/** 输入相册保存位置：Pictures 下的相对目录；保存时按 [SaveFileName.galleryFolder] 规范化。 */
+@Composable
+private fun GalleryFolderDialog(folder: String, backdrop: GlassBackdrop, onDismiss: () -> Unit) {
+    var draft by remember(folder) { mutableStateOf(folder) }
+    OverlayDialog(
+        show = true,
+        title = t(R.string.gallery_save_location),
+        summary = t(R.string.gallery_save_location_hint),
+        liquidGlassBackdrop = overlayDialogBackdrop(backdrop),
+        onDismissRequest = onDismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextField(
+                value = draft,
+                onValueChange = { draft = it.take(120) },
+                label = "Pictures/",
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FlatTextButton(text = t(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
+                FlatTextButton(
+                    text = t(R.string.save),
+                    onClick = {
+                        AppSettings.updateGalleryFolder(draft)
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

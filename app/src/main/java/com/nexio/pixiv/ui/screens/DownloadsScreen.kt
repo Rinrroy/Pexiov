@@ -110,7 +110,9 @@ internal fun DownloadsScreen(onBack: () -> Unit, onOpenDetail: (Long, String) ->
                                 }
                         }
                         ProgressBar(progress = saved.toFloat() / pages.size, modifier = Modifier.fillMaxWidth())
-                        DownloadCaption("Pictures/NexioPixiv · ${t(R.string.download_clear_summary)}")
+                        DownloadCaption(
+                            "Pictures/${com.nexio.pixiv.data.AppSettings.galleryFolder} · ${t(R.string.download_clear_summary)}",
+                        )
                         if (state.paused) DownloadCaption(t(R.string.taking_little_break_ill_restart))
                         if (pending > 0 || state.paused || failed > 0) {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

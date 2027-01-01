@@ -64,6 +64,7 @@ object NovelFavorites {
         }
         update(next)
         sync(novel.id, liked)
+        if (liked) LikeAutomation.onNovelLiked(novel)
         return liked
     }
 

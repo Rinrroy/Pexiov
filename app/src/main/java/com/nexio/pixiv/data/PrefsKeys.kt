@@ -166,6 +166,18 @@ object PrefsKeys {
 
     /** 保存到相册后的页序：0 = 正序（和软件页序一致），1 = 倒序。 */
     const val SAVE_ORDER = "save_order"
+
+    /** 相册保存位置：Pictures 下的自定义根目录。 */
+    const val GALLERY_FOLDER = "gallery_folder"
+
+    /** 喜欢后自动关注画师。 */
+    const val AUTO_FOLLOW_ON_LIKE = "auto_follow_on_like"
+
+    /** 喜欢时自动下载作品原图。 */
+    const val AUTO_DOWNLOAD_ON_LIKE = "auto_download_on_like"
+
+    /** 下载作品时自动喜欢。 */
+    const val AUTO_LIKE_ON_DOWNLOAD = "auto_like_on_download"
     const val R18G_ENABLED = "r18g_enabled"
     const val SHOW_AI = "show_ai"
     const val FOLLOWED_OWNER = "owner"
