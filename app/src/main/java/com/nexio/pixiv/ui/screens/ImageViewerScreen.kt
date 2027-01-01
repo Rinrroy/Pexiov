@@ -22,7 +22,7 @@ import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellati
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
@@ -150,6 +151,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 全屏看图 / 漫画阅读。
@@ -1357,25 +1359,14 @@ internal fun VerticalReader(
                             }
                         }
                     }
-                    .pointerInput(index, zoom) {
-                        detectTapGestures(
-                            onTap = { pos ->
-                                val zone = viewerTapZone(
-                                    pos.x,
-                                    size.width.toFloat(),
-                                    hasPrev = index > 0,
-                                    hasNext = index < pages.lastIndex,
-                                )
-                                when (zone) {
-                                    ViewerTapZone.PREV -> scope.launch {
-                                        listState.animateScrollToItem(index - 1)
-                                    }
-                                    ViewerTapZone.NEXT -> scope.launch {
-                                        listState.animateScrollToItem(index + 1)
-                                    }
-                                    ViewerTapZone.CHROME -> toggleChrome()
-                                }
-                            },
+                    .pointerInput(index, zoom, pages.size) {
+                        detectViewerTaps(
+                            isZoomed = { false },
+                            hasPrev = { index > 0 },
+                            hasNext = { index < pages.lastIndex },
+                            onPrev = { scope.launch { listState.animateScrollToItem(index - 1) } },
+                            onNext = { scope.launch { listState.animateScrollToItem(index + 1) } },
+                            onTap = { toggleChrome() },
                             onDoubleTap = {
                                 zoom.zoomTo(2.5f)
                                 openZoom(index, zoom)
@@ -1526,7 +1517,7 @@ internal fun PagerReader(
         val onPrevPage = remember(index, pagerState) {
             if (index > 0) {
                 {
-                    scope.launch { pagerState.animateScrollToPage(index - 1) }
+                    scope.launch { pagerState.animateScrollToPage(index - 1, animationSpec = pageTapTween) }
                     Unit
                 }
             } else {
@@ -1536,7 +1527,7 @@ internal fun PagerReader(
         val onNextPage = remember(index, pagerState) {
             if (index < pages.lastIndex) {
                 {
-                    scope.launch { pagerState.animateScrollToPage(index + 1) }
+                    scope.launch { pagerState.animateScrollToPage(index + 1, animationSpec = pageTapTween) }
                     Unit
                 }
             } else {
@@ -1689,19 +1680,13 @@ private fun ZoomablePage(
                 }
             }
             .pointerInput(zoom, canPrev, canNext) {
-                detectTapGestures(
-                    onTap = { pos ->
-                        val zone = if (zoom.zoomed) {
-                            ViewerTapZone.CHROME
-                        } else {
-                            viewerTapZone(pos.x, size.width.toFloat(), canPrev, canNext)
-                        }
-                        when (zone) {
-                            ViewerTapZone.PREV -> reportPrev?.invoke()
-                            ViewerTapZone.NEXT -> reportNext?.invoke()
-                            ViewerTapZone.CHROME -> reportTap()
-                        }
-                    },
+                detectViewerTaps(
+                    isZoomed = { zoom.zoomed },
+                    hasPrev = { canPrev },
+                    hasNext = { canNext },
+                    onPrev = { reportPrev?.invoke() },
+                    onNext = { reportNext?.invoke() },
+                    onTap = { reportTap() },
                     onDoubleTap = {
                         zoom.toggleZoom()
                         reportZoom(zoom.zoomed)
@@ -1714,6 +1699,49 @@ private fun ZoomablePage(
 }
 
 // ── 缩放 / 转场的几何计算（纯函数，单测直接覆盖） ─────────────────────────────
+
+/** 点按翻页的短动画：默认弹簧偏慢，点按翻页 180ms 就到位。 */
+private val pageTapTween = tween<Float>(180)
+
+/**
+ * 看图器单击手势：未放大时点两侧立即翻页（不等双击判定，点按零延迟）；
+ * 点中间或放大中任意位置时等双击超时——双击交给 [onDoubleTap]，单击才 [onTap] 切顶栏。
+ */
+internal suspend fun PointerInputScope.detectViewerTaps(
+    isZoomed: () -> Boolean,
+    hasPrev: () -> Boolean,
+    hasNext: () -> Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onTap: () -> Unit,
+    onDoubleTap: () -> Unit,
+) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        // 按下后手指滑走（拖拽 \/ 滑动翻页）不算单击
+        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+        val zone = if (isZoomed()) {
+            ViewerTapZone.CHROME
+        } else {
+            viewerTapZone(up.position.x, size.width.toFloat(), hasPrev(), hasNext())
+        }
+        when (zone) {
+            ViewerTapZone.PREV -> onPrev()
+            ViewerTapZone.NEXT -> onNext()
+            ViewerTapZone.CHROME -> {
+                val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                    awaitFirstDown(requireUnconsumed = false)
+                }
+                if (second == null) {
+                    onTap()
+                } else {
+                    waitForUpOrCancellation()
+                    onDoubleTap()
+                }
+            }
+        }
+    }
+}
 
 /** 看图器单击落点分区：两侧各三成翻页，中间四成切换顶栏。 */
 internal enum class ViewerTapZone { PREV, CHROME, NEXT }
