@@ -9,11 +9,14 @@ import androidx.core.content.edit
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -73,6 +76,42 @@ object NovelFavorites {
     private fun update(next: List<Novel>) {
         items = next
         writes?.enqueue(next)
+    }
+
+    /**
+     * 「同步公开收藏」的小说部分：逐页拉当前账号的 pixiv 公开小说收藏，把本地还没有的导进本地喜欢。
+     *
+     * 只导入不删除：本地已存在的小说（哪怕云端没有）保持原样，正文不落盘。
+     * 返回拉到的云端公开收藏总数；未登录、切号或分页失败都按失败返回，不改本地列表。
+     */
+    suspend fun syncPublic(): Result<Int> {
+        val owner = BookmarkApi.owner
+        if (owner <= 0) return Result.failure(IllegalStateException("Not signed in"))
+        return try {
+            val cloud = pullPublic(owner)
+            if (BookmarkApi.owner != owner) return Result.failure(IllegalStateException("Account changed"))
+            val merged = mergePublicNovels(items, cloud)
+            if (merged !== items) update(merged)
+            Result.success(cloud.size)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    private suspend fun pullPublic(owner: Long): List<Novel> {
+        val unique = LinkedHashMap<Long, Novel>()
+        val seen = hashSetOf<BookmarkCursor?>()
+        var cursor: BookmarkCursor? = null
+        do {
+            currentCoroutineContext().ensureActive()
+            check(seen.add(cursor))
+            val page = BookmarkApi.novelWorks(owner, BookmarkVisibility.PUBLIC, cursor)
+            page.items.forEach { if (it.id > 0) unique.putIfAbsent(it.id, it) }
+            cursor = page.next
+        } while (cursor != null)
+        return unique.values.toList()
     }
 
     private fun sync(novelId: Long, liked: Boolean) {
@@ -182,4 +221,12 @@ object NovelFavorites {
 
     private fun JsonObject.bool(key: String): Boolean =
         get(key)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false
+}
+
+/** 把云端公开收藏并入本地喜欢：只追加本地没有的，正文不入本地；没有新增时原样返回。 */
+internal fun mergePublicNovels(local: List<Novel>, cloud: List<Novel>): List<Novel> {
+    val known = local.mapTo(HashSet(local.size)) { it.id }
+    val added = cloud.filter { it.id > 0 && it.id !in known }.distinctBy { it.id }
+        .map { it.copy(content = "") }
+    return if (added.isEmpty()) local else local + added
 }

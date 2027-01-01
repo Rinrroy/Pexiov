@@ -1155,10 +1155,15 @@ private fun NexioPixivAppContent(
                     if (syncing) return@launch
                     syncing = true
                     try {
-                        val message = favorites.syncPublic().fold(
-                            onSuccess = { "${t(R.string.public_bookmarks_synced)} · $it" },
-                            onFailure = { t(R.string.sync_kept_bookmarks) },
-                        )
+                        // 插画（含漫画）与小说分开走两套收藏接口：两边都同步，一边失败就提示保留原有收藏。
+                        val works = favorites.syncPublic()
+                        val novels = com.nexio.pixiv.data.NovelFavorites.syncPublic()
+                        val message = if (works.isSuccess && novels.isSuccess) {
+                            val total = works.getOrDefault(0) + novels.getOrDefault(0)
+                            "${t(R.string.public_bookmarks_synced)} · $total"
+                        } else {
+                            t(R.string.sync_kept_bookmarks)
+                        }
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     } finally {
                         syncing = false

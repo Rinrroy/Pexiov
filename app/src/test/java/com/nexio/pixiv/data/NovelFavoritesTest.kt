@@ -68,6 +68,25 @@ class NovelFavoritesTest {
     }
 
     @Test
+    fun mergePublicNovelsAddsMissingCloudItemsBeforeKeepingLocalOrderAndStripsContent() {
+        val localFirst = novel(920000001L)
+        val localSecond = novel(920000002L)
+        val cloudSecond = novel(920000002L, title = "云端标题")
+        val cloudNew = novel(920000003L, title = "云端新小说").copy(content = "很长的正文")
+        val merged = mergePublicNovels(listOf(localFirst, localSecond), listOf(cloudSecond, cloudNew))
+        assertEquals(listOf(920000001L, 920000002L, 920000003L), merged.map { it.id })
+        // 已有的本地条目不被云端覆盖
+        assertEquals("标题920000002", merged[1].title)
+        assertEquals("", merged[2].content)
+        // 没有新增时原样返回同一实例
+        val localList = listOf(localFirst)
+        assertSame(localList, mergePublicNovels(localList, listOf(novel(920000001L))))
+        // 云端重复 id 与非法 id 不重复追加
+        val dedup = mergePublicNovels(emptyList(), listOf(cloudNew, cloudNew, novel(0)))
+        assertEquals(listOf(920000003L), dedup.map { it.id })
+    }
+
+    @Test
     fun remove_updates_membership_and_ignores_ids_not_favorited() {
         val kept = novel(910000011L)
         val removed = novel(910000012L)
