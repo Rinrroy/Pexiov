@@ -64,22 +64,29 @@ internal suspend fun loadWatchRefs(
     return WatchlistApi.watchRefs(novels.orEmpty(), manga.orEmpty())
 }
 
-/** 按页收集漫画追更 id；总数、末页或实际拿到的 id 对不上时整体失败，不返回半份列表。 */
+/**
+ * 按页收集漫画追更 id。
+ *
+ * pixiv 接口的 `total` 包含已追但当前不可见（隐藏 / 分级过滤 / 已删除）的系列，且分页过程中可能变动，
+ * 因此可见 id 数与 `total` 不一致（或跨页变化）不代表列表不完整。这里只要求按 `maxPage` 翻到末页、
+ * 页码元数据合法且中途没有空转重复页，不再因 `size != total` 把整批漫画追更判死。
+ */
 internal suspend fun collectMangaWatchlist(fetchPage: suspend (Int) -> WatchPage): List<Long> {
     val ids = LinkedHashSet<Long>()
     var page = 1
-    var expectedTotal = -1
+    val visited = HashSet<Int>()
     while (true) {
         currentCoroutineContext().ensureActive()
+        check(visited.add(page)) { "watchlist page loop" }
         val result = fetchPage(page)
         check(result.total >= 0) { "invalid watchlist total" }
-        if (page == 1) expectedTotal = result.total
-        check(result.total == expectedTotal) { "watchlist changed during paging" }
+        check(result.maxPage in page..WatchlistApi.MAX_MANGA_PAGES) { "invalid watchlist maxPage" }
+        val sizeBefore = ids.size
         ids += result.ids
-        check(ids.size <= expectedTotal) { "watchlist returned too many ids" }
-        page = WatchlistApi.nextMangaPage(page, result) ?: break
+        val next = WatchlistApi.nextMangaPage(page, result) ?: break
+        check(ids.size > sizeBefore) { "manga watchlist page made no progress" }
+        page = next
     }
-    check(ids.size == expectedTotal) { "incomplete manga watchlist" }
     return ids.toList()
 }
 
@@ -120,7 +127,10 @@ internal object WatchlistApi {
         if (root.get("error")?.takeIf { it.isJsonPrimitive }?.asBoolean == true) {
             error(root.get("message")?.takeIf { it.isJsonPrimitive }?.asString ?: "watchlist error")
         }
-        val page = root.objOrNull("body")?.objOrNull("page") ?: error("watchlist page is missing")
+        // 裸 HTTP 返回 {error, body:{page}}；若中间层已拆包成 {page} 也兼容。
+        val page = root.objOrNull("body")?.objOrNull("page")
+            ?: root.objOrNull("page")
+            ?: error("watchlist page is missing")
         val rawIds = page.get("watchedSeriesIds")?.takeIf { it.isJsonArray }?.asJsonArray
             ?: error("watchlist ids are missing")
         val ids = rawIds.map { item ->
@@ -136,7 +146,7 @@ internal object WatchlistApi {
         }
         val total = parsedTotal ?: ids.size
         val maxPage = parsedMaxPage ?: 1
-        require(total >= ids.size) { "watchlist total is smaller than the page" }
+        require(total >= 0) { "invalid watchlist total" }
         require(maxPage >= 1) { "invalid watchlist max page" }
         return WatchPage(ids, total, maxPage)
     }
@@ -144,15 +154,15 @@ internal object WatchlistApi {
     /** 解析小说追更的单次全量响应；分页完整性由漫画专用的 [requirePaging] 校验。 */
     internal fun parseWatchedIds(body: String): List<Long> = parseWatchPage(body, requirePaging = false).ids
 
-    /** 小说接口一次返回全量：头部总数多于实际 id 说明响应不完整，不能拿去写回云端。 */
+    /** 小说接口一次返回全量：隐藏 / 分级屏蔽会让可见 id 少于头部 total，按可见 id 接受。 */
     internal fun completeNovelIds(page: WatchPage): List<Long> {
-        check(page.ids.size == page.total) { "incomplete novel watchlist" }
+        check(page.total >= 0) { "invalid novel watchlist total" }
         return page.ids
     }
 
     internal fun mangaPageUrl(page: Int): String {
         require(page > 0) { "invalid watchlist page" }
-        return "$MANGA_ENDPOINT?p=$page"
+        return "$MANGA_ENDPOINT?p=$page&lang=zh"
     }
 
     /** 漫画追更的下一页页码；到达末页返回 null。页数超过上限时拒绝继续，避免截断后误判。 */
@@ -197,7 +207,8 @@ internal object WatchlistApi {
     suspend fun watchedSeriesIds(): List<Long> = withContext(Dispatchers.IO) {
         val cookie = webCookie() ?: throw WatchWebLoginError(t(R.string.web_sign_required))
         val result = fetchWatchPage(NOVEL_ENDPOINT, NOVEL_REFERER, cookie, requirePaging = false)
-        completeNovelIds(result)
+        // 隐藏 / 分级屏蔽会让可见 id 数少于头部 total，按可见 id 返回，避免小说追更也整列失败。
+        result.ids.distinct()
     }
 
     /** 分页拉云端追更的漫画系列 id 列表。没有网页登录 Cookie 时抛 [WatchWebLoginError]。 */

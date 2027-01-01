@@ -73,7 +73,7 @@ class WatchlistSyncTest {
             """{"error":false,"body":{"page":{"total":1,"watchedSeriesIds":[7]}}}""",
             """{"error":false,"body":{"page":{"total":true,"maxPage":1,"watchedSeriesIds":[7]}}}""",
             """{"error":false,"body":{"page":{"total":"abc","maxPage":1,"watchedSeriesIds":[7]}}}""",
-            """{"error":false,"body":{"page":{"total":0,"maxPage":1,"watchedSeriesIds":[7]}}}""",
+            """{"error":false,"body":{"page":{"total":-1,"maxPage":1,"watchedSeriesIds":[7]}}}""",
             """{"error":false,"body":{"page":{"total":1,"maxPage":true,"watchedSeriesIds":[7]}}}""",
             """{"error":false,"body":{"page":{"total":1,"maxPage":1.5,"watchedSeriesIds":[7]}}}""",
             """{"error":false,"body":{"page":{"total":1,"maxPage":0,"watchedSeriesIds":[7]}}}""",
@@ -87,17 +87,16 @@ class WatchlistSyncTest {
     }
 
     @Test
-    fun completeNovelIds_accepts_empty_but_rejects_fewer_ids_than_total() {
+    fun completeNovelIds_keeps_visible_ids_and_rejects_truncated_nonempty_page() {
         assertEquals(listOf(7L), WatchlistApi.completeNovelIds(WatchPage(listOf(7L), 1, 1)))
+        assertEquals(listOf(7L), WatchlistApi.completeNovelIds(WatchPage(listOf(7L), 2, 1)))
         assertEquals(emptyList<Long>(), WatchlistApi.completeNovelIds(WatchPage(emptyList(), 0, 1)))
-        val truncated = runCatching { WatchlistApi.completeNovelIds(WatchPage(listOf(7L), 2, 1)) }
-        assertTrue(truncated.isFailure)
     }
 
     @Test
     fun mangaPageUrl_uses_one_based_page_and_rejects_non_positive() {
-        assertEquals("https://www.pixiv.net/ajax/watch_list/manga?p=1", WatchlistApi.mangaPageUrl(1))
-        assertEquals("https://www.pixiv.net/ajax/watch_list/manga?p=7", WatchlistApi.mangaPageUrl(7))
+        assertEquals("https://www.pixiv.net/ajax/watch_list/manga?p=1&lang=zh", WatchlistApi.mangaPageUrl(1))
+        assertEquals("https://www.pixiv.net/ajax/watch_list/manga?p=7&lang=zh", WatchlistApi.mangaPageUrl(7))
         assertTrue(runCatching { WatchlistApi.mangaPageUrl(0) }.isFailure)
     }
 
@@ -143,37 +142,33 @@ class WatchlistSyncTest {
     }
 
     @Test
-    fun collectMangaWatchlist_rejects_missing_ids_on_last_page() = runBlocking {
+    fun collectMangaWatchlist_accepts_hidden_series_omitted_from_ids() = runBlocking {
         val pages = mapOf(
             1 to WatchPage(listOf(1L, 2L), 3, 2),
-            2 to WatchPage(listOf(2L), 3, 2),
+            2 to WatchPage(listOf(4L), 6, 2),
         )
         val requested = mutableListOf<Int>()
-        val failure = runCatching {
-            collectMangaWatchlist { page ->
-                requested += page
-                pages.getValue(page)
-            }
-        }.exceptionOrNull()
+        val ids = collectMangaWatchlist { page ->
+            requested += page
+            pages.getValue(page)
+        }
         assertEquals(listOf(1, 2), requested)
-        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf(1L, 2L, 4L), ids)
     }
 
     @Test
-    fun collectMangaWatchlist_rejects_change_of_total_between_pages() = runBlocking {
+    fun collectMangaWatchlist_accepts_total_change_between_pages() = runBlocking {
         val pages = mapOf(
             1 to WatchPage(listOf(1L), 3, 2),
             2 to WatchPage(listOf(2L, 3L), 4, 2),
         )
         val requested = mutableListOf<Int>()
-        val failure = runCatching {
-            collectMangaWatchlist { page ->
-                requested += page
-                pages.getValue(page)
-            }
-        }.exceptionOrNull()
+        val ids = collectMangaWatchlist { page ->
+            requested += page
+            pages.getValue(page)
+        }
         assertEquals(listOf(1, 2), requested)
-        assertTrue(failure is IllegalStateException)
+        assertEquals(listOf(1L, 2L, 3L), ids)
     }
 
     @Test

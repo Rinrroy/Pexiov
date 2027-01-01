@@ -82,6 +82,11 @@ internal object PexiovIcons {
             "M16.5 14.5H18.5Q20.5 14.5 20.5 16.5V18.5Q20.5 20.5 18.5 20.5H16.5Q14.5 20.5 14.5 18.5V16.5Q14.5 14.5 16.5 14.5Z",
     )
     val SwapHoriz = glyph("SwapHoriz", "M4 8H20M16 4L20 8L16 12M20 16H4M8 12L4 16L8 20")
+    val Landscape = glyph(
+        "Landscape",
+        "M7 2H17Q20 2 20 5V19Q20 22 17 22H7Q4 22 4 19V5Q4 2 7 2Z " +
+            "M9 19.5H15M3.5 8.5Q1.5 12 3.5 15.5",
+    )
     val SwapVert = glyph("SwapVert", "M8 4V20M4 16L8 20L12 16M16 20V4M12 8L16 4L20 8")
     val Like = glyph(
         "Like",
