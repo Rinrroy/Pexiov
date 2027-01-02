@@ -1385,6 +1385,7 @@ internal fun UserMoreMenu(
     onCopyLink: () -> Unit,
     onOpenBrowser: () -> Unit,
     onRefresh: () -> Unit,
+    onDownloadAll: () -> Unit = {},
 ) {
     val scheme = NexioTheme.colorScheme
     MorphDropdownMenu(
@@ -1419,6 +1420,10 @@ internal fun UserMoreMenu(
         MorphDropdownMenuItem(
             text = t(R.string.user_profile_refresh),
             onClick = onRefresh,
+        )
+        MorphDropdownMenuItem(
+            text = t(R.string.download_artist_all),
+            onClick = onDownloadAll,
         )
     }
 }

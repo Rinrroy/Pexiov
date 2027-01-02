@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AuthManager
+import com.nexio.pixiv.data.DownloadQueue
 import com.nexio.pixiv.data.ErrorText
 import com.nexio.pixiv.data.HistoryKind
 import com.nexio.pixiv.data.HistoryStore
@@ -141,6 +142,11 @@ internal class UserViewModel(
         private set
     var refreshing by mutableStateOf(false)
         private set
+
+    /** 正在把画师全部作品批量加入下载队列。 */
+    var downloadingAll by mutableStateOf(false)
+        private set
+
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -1165,5 +1171,36 @@ internal class UserViewModel(
 
     private companion object {
         const val PAGE = 30
+        const val MAX_ARTIST_DOWNLOAD_WORKS = 200
+    }
+
+    /**
+     * 把画师的全部插画/漫画分页拉下来并加入下载队列（最多 [MAX_ARTIST_DOWNLOAD_WORKS] 件）。
+     * 未登录或正在下载返回 null；否则返回新增入队的页数。
+     */
+    suspend fun downloadAllWorks(): Int? {
+        if (!AuthManager.isLoggedIn || downloadingAll) return null
+        downloadingAll = true
+        try {
+            val seen = HashSet<Long>()
+            var next: String? = null
+            var added = 0
+            while (seen.size < MAX_ARTIST_DOWNLOAD_WORKS) {
+                val batch = pageOrNull { repository.userIllustsBatch(userId, next) } ?: break
+                batch.items.forEach { work ->
+                    if (work.id > 0 && seen.add(work.id)) {
+                        added += if (work.isUgoira) {
+                            DownloadQueue.enqueueUgoiraGif(work)
+                        } else {
+                            DownloadQueue.enqueue(work, (0 until work.pageCount.coerceAtLeast(1)).toList())
+                        }
+                    }
+                }
+                next = batch.nextUrl ?: break
+            }
+            return added
+        } finally {
+            downloadingAll = false
+        }
     }
 }

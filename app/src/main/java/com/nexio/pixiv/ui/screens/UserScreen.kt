@@ -83,6 +83,7 @@ import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.AuthManager
 import com.nexio.pixiv.data.ContentFilter
 import com.nexio.pixiv.data.ExternalOpen
+import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.MuteStore
@@ -306,6 +307,20 @@ fun UserScreen(
         scope.launch {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value)))
             Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun downloadAllWorks() {
+        if (viewModel.downloadingAll) return
+        Toast.makeText(context, t(R.string.download_artist_all_started), Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val added = viewModel.downloadAllWorks()
+            val message = when {
+                added == null -> t(R.string.download_artist_all_sign_in)
+                added == 0 -> t(R.string.pages_already_queued)
+                else -> I18n.quantity(R.plurals.queue_pages, added)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -889,6 +904,10 @@ fun UserScreen(
                             onRefresh = {
                                 showMore = false
                                 viewModel.refresh()
+                            },
+                            onDownloadAll = {
+                                showMore = false
+                                downloadAllWorks()
                             },
                         )
                     }
