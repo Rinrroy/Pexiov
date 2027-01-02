@@ -45,6 +45,24 @@ class SeriesTest {
     }
 
     @Test
+    fun mangaKeepsPagingWhenLatestIsFilteredAndNoExplicitLatestWasGiven() = runBlocking {
+        val head = SeriesApi.parse(
+            manga,
+            """{"illusts":[{"id":3,"x_restrict":1},{"id":2}],"next_url":"https://app-api.pixiv.net/v1/illust/series?illust_series_id=42&offset=2"}""",
+            filter,
+        )
+        assertNull(head.latest)
+        assertFalse(head.latestResolved)
+        val tail = SeriesApi.parse(manga, """{"illusts":[{"id":1}],"next_url":null}""", filter)
+        val resolved = head.resolveLatest { cursor ->
+            assertEquals(head.next, cursor)
+            tail
+        }
+        assertEquals(1L, resolved.latest?.summary?.id)
+        assertTrue(resolved.latestResolved)
+    }
+
+    @Test
     fun novelTailUpdatesLatestWithoutDuplicatingChapters() = runBlocking {
         val head = SeriesApi.parse(novel, first, filter)
         val tail = SeriesApi.parse(novel, last, filter)
