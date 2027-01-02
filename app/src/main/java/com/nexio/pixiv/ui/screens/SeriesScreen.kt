@@ -356,31 +356,39 @@ internal fun SeriesShelfScreen(onBack: () -> Unit, onOpenSeries: (SeriesRef) -> 
             }
             items(kindRows, key = { it.key }) { row ->
                 val kind = t(if (row.ref.novel) R.string.novel else R.string.manga)
-                val status = when {
-                    row.latest == null -> t(R.string.series_unavailable)
-                    row.unread -> t(R.string.latest_chapter_unread)
-                    else -> t(R.string.latest_chapter_read)
-                }
                 val issue = issues[row.key]
-                // 去掉封面、固定三行单行文本，让无法读取与可读的追更卡片高度一致。
-                Column(
+                val failed = row.latest == null && issue != null
+                val status = when {
+                    row.latest != null -> t(if (row.unread) R.string.latest_chapter_unread else R.string.latest_chapter_read)
+                    failed -> t(R.string.series_unavailable)
+                    else -> t(R.string.latest_chapter_unavailable)
+                }
+                Row(
                     modifier = Modifier.seriesShelfTile { onOpenSeries(row.ref) },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SeriesCaption(
-                        "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
-                        row.unread,
-                        maxLines = 1,
+                    SeriesCoverThumb(
+                        url = row.latest?.coverUrl.orEmpty(),
+                        modifier = Modifier.width(58.dp).height(76.dp),
                     )
-                    SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" }, maxLines = 1)
-                    SeriesCaption(
-                        when {
-                            issue != null -> "${t(R.string.i_couldnt_refresh_this_time)} · $issue"
-                            row.latest != null -> row.latest.title.ifBlank { "#${row.latest.id}" }
-                            else -> t(R.string.series_unavailable_hint)
-                        },
-                        maxLines = 1,
-                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SeriesCaption(
+                            "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
+                            row.unread,
+                            maxLines = 1,
+                        )
+                        SeriesTitle(row.ref.title.ifBlank { "$kind #${row.ref.id}" }, maxLines = 1)
+                        SeriesCaption(
+                            when {
+                                issue != null && row.latest == null ->
+                                    "${t(R.string.i_couldnt_refresh_this_time)} · $issue"
+                                row.latest != null -> row.latest.title.ifBlank { "#${row.latest.id}" }
+                                else -> t(R.string.latest_chapter_unavailable)
+                            },
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -449,7 +457,7 @@ private fun Modifier.seriesTile(onClick: () -> Unit) = fillMaxWidth()
     .clickable(onClick = onClick)
     .padding(14.dp)
 
-/** 追更列表的紧凑卡片：去掉封面后上下内边距收紧。 */
+/** 追更列表的紧凑卡片：上下内边距收紧，仍保留封面缩略图。 */
 @Composable
 private fun Modifier.seriesShelfTile(onClick: () -> Unit) = fillMaxWidth()
     .continuousClip(20.dp)

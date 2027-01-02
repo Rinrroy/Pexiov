@@ -288,4 +288,52 @@ class WatchlistSyncTest {
         assertTrue(novelFailed.imports.isEmpty())
         assertEquals(listOf(mangaLocalOnly.ref), novelFailed.uploads)
     }
+
+    @Test
+    fun loadDetails_keeps_order_and_distinguishes_unavailable_from_no_visible_chapter() = runBlocking {
+        val refs = (1L..6L).map { SeriesRef(it, "", novel = it % 2L == 1L) }
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val out = WatchlistApi.loadDetails(refs) { ref ->
+            val now = active.incrementAndGet()
+            peak.updateAndGet { maxOf(it, now) }
+            try {
+                kotlinx.coroutines.delay(30)
+                when (ref.id) {
+                    2L -> throw IOException("gone")
+                    4L -> SeriesPage(ref, 0, emptyList(), null, null)
+                    else -> SeriesPage(
+                        ref,
+                        1,
+                        emptyList(),
+                        SeriesChapter(SeriesLatest(ref.id * 10, "t", "2027-01-01T00:00:00+09:00", 0, false)),
+                        null,
+                    )
+                }
+            } finally {
+                active.decrementAndGet()
+            }
+        }
+        assertEquals(refs.map { it.id }, out.map { it.ref.id })
+        assertTrue(peak.get() in 2..WatchlistApi.DETAIL_CONCURRENCY)
+        assertEquals(false, out[0].unavailable)
+        assertEquals(false, out[0].noVisibleChapter)
+        assertTrue(out[1].unavailable)
+        assertEquals(false, out[1].noVisibleChapter)
+        assertEquals(false, out[3].unavailable)
+        assertTrue(out[3].noVisibleChapter)
+        assertEquals("", out[3].coverUrl)
+    }
+
+    @Test
+    fun loadDetails_falls_back_to_visible_chapter_cover_when_latest_is_hidden() = runBlocking {
+        val ref = SeriesRef(9, "连载", novel = false)
+        val out = WatchlistApi.loadDetails(listOf(ref)) {
+            val cover = SeriesLatest(5, "旧话", "2027-01-01T00:00:00+09:00", 0, false, coverUrl = "https://i.pximg.net/old.jpg")
+            SeriesPage(ref, 2, listOf(SeriesChapter(cover)), null, null)
+        }
+        val series = out.single()
+        assertTrue(series.noVisibleChapter)
+        assertEquals("https://i.pximg.net/old.jpg", series.coverUrl)
+    }
 }

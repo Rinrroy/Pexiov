@@ -90,7 +90,8 @@ internal data class SeriesPage(
     val authorId: Long = 0L,
     private val visited: Set<HttpUrl> = emptySet(),
     // 已确认但被过滤的最新篇也算已解析，不能把较早的作品顶上来。
-    val latestResolved: Boolean = latest != null || next == null || !ref.novel,
+    // 首屏没找到可显示的最新篇且还有下一页时继续翻页确认（小说与漫画一致）。
+    val latestResolved: Boolean = latest != null || next == null,
     private val hiddenLatestId: Long? = null,
 ) {
     fun append(page: SeriesPage): SeriesPage {
@@ -110,7 +111,7 @@ internal data class SeriesPage(
         )
     }
 
-    /** 仅在小说缺少最新篇时续查。检查追更不缓存整本目录。 */
+    /** 首屏缺少可显示的最新篇时继续翻页确认。检查追更不缓存整本目录。 */
     suspend fun resolveLatest(fetch: suspend (HttpUrl) -> SeriesPage): SeriesPage {
         var page = this
         val seen = mutableSetOf<HttpUrl>()
@@ -287,7 +288,7 @@ internal object SeriesApi {
             latest,
             next,
             authorId,
-            latestResolved = explicit != null || !ref.novel || next == null,
+            latestResolved = explicit != null || latest != null || next == null,
             hiddenLatestId = explicitId?.takeIf { latest == null },
         )
     }
