@@ -215,6 +215,9 @@
     <string name="download_history_retry">下载记录异常，请在下载队列中重试</string>
     <string name="pages_already_queued">所选页已在下载记录中</string>
     <string name="added_download_queue">已加入下载队列</string>
+    <string name="page_range_hint">页码范围（1-%1$d），如 2-5 或 1,3,5-8</string>
+    <string name="page_range_apply">应用</string>
+    <string name="page_range_invalid">请输入 1-%1$d 内的页码，如 2-5 或 1,3,5-8</string>
     <string name="select_pages_download">选择页码下载</string>
     <string name="deselect_all">取消全选</string>
     <string name="select_all">全选</string>

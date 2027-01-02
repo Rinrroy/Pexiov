@@ -56,6 +56,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,6 +106,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -118,6 +121,7 @@ import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.motion.OobeQuartOutEasing
 import com.haooz.nexioui.motion.OobeQuartOutSoftStartEasing
+import com.haooz.nexioui.nativetextfield.NativeTextField
 import com.haooz.nexioui.navstack.LocalPageVisible
 import com.haooz.nexioui.overlaydialog.NexioPopupHost
 import com.haooz.nexioui.scaffold.Scaffold
@@ -138,6 +142,7 @@ import com.nexio.pixiv.data.MangaLettering
 import com.nexio.pixiv.data.MangaPlan
 import com.nexio.pixiv.data.TranslationProgress
 import com.nexio.pixiv.data.TranslationStore
+import com.nexio.pixiv.data.parsePageRange
 import com.nexio.pixiv.ui.PexiovIcons
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -1143,6 +1148,8 @@ private fun DownloadPagePicker(
 ) {
     val initial = current.coerceIn(thumbs.indices)
     var selected by remember(thumbs) { mutableStateOf(setOf(initial)) }
+    var rangeText by remember(thumbs) { mutableStateOf("") }
+    var rangeError by remember(thumbs) { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1156,6 +1163,47 @@ private fun DownloadPagePicker(
                     FlatTextButton(
                         text = t(if (all) R.string.deselect_all else R.string.select_all),
                         onClick = { selected = if (all) emptySet() else thumbs.indices.toSet() },
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NativeTextField(
+                        value = rangeText,
+                        onValueChange = {
+                            rangeText = it.take(24)
+                            rangeError = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        hint = t(R.string.page_range_hint, thumbs.size),
+                        textStyle = TextStyle(fontSize = 15.sp, color = NexioTheme.colorScheme.onSurface),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            autoCorrectEnabled = false,
+                        ),
+                    )
+                    FlatTextButton(
+                        text = t(R.string.page_range_apply),
+                        enabled = rangeText.isNotBlank(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            val pages = parsePageRange(rangeText, thumbs.size)
+                            if (pages == null) {
+                                rangeError = true
+                            } else {
+                                selected = pages
+                                rangeError = false
+                            }
+                        },
+                    )
+                }
+                if (rangeError) {
+                    NexioText(
+                        text = t(R.string.page_range_invalid, thumbs.size),
+                        style = NexioTheme.textStyles.footnote2,
+                        color = NexioTheme.colorScheme.error,
                     )
                 }
                 LazyVerticalGrid(
