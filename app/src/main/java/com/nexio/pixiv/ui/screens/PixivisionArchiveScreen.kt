@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
+import com.haooz.nexioui.topappbar.collapsibleTopInset
 import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.ErrorText
@@ -100,6 +101,7 @@ internal fun PixivisionArchiveScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .scrollEdge(listState, scrollBehavior)
+                .collapsibleTopInset(scrollBehavior)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .followLoadMore(
                     enabled = items.isNotEmpty() && !endReached,
