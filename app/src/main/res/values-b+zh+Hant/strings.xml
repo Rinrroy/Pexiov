@@ -345,6 +345,8 @@
     <string name="size_margins_paper_are_settings">字號、邊距、紙面這些在「設定」裡調喵</string>
     <string name="characters">字數</string>
     <string name="export">匯出</string>
+    <string name="export_epub">匯出 EPUB</string>
+    <string name="saves_text_and_images_as_epub">把正文和內嵌插圖一起儲存為 EPUB</string>
     <string name="export_txt">匯出 TXT</string>
     <string name="expand_description">展開簡介</string>
     <string name="saved_download_nexio_pixiv">已儲存到 Download/NexioPixiv</string>
