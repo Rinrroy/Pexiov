@@ -625,9 +625,11 @@ private fun NexioPixivAppContent(
         }
     }
     // 关闭本地功能后爱心状态直接来自 pixiv 云端收藏：登录态 / 开关变化时同步一次，不再写本地点击记录。
+    // 插画与小说走两套收藏接口，两边都要拉；冷启动 / 更新后也会重拉，不靠重开关才恢复。
     LaunchedEffect(favorites, AuthManager.isLoggedIn, AuthManager.userId, AppSettings.localFeaturesEnabled) {
         if (AuthManager.isLoggedIn && AuthManager.userId > 0L && !AppSettings.localFeaturesEnabled) {
-            favorites.syncCloudLiked()
+            launch { favorites.syncCloudLiked() }
+            com.nexio.pixiv.data.NovelFavorites.syncCloudLiked()
         }
     }
 
