@@ -30,6 +30,17 @@ object NovelFavorites {
     private var writes: NovelSnapshotWriter<List<Novel>>? = null
     private val pending = mutableMapOf<Pair<Long, Long>, Job>()
 
+    /** 同步中的点击目标（key 同 [pending]），云端刷新时以它为准，避免旧快照把刚点的爱心盖掉。 */
+    private val pendingLiked = mutableMapOf<Pair<Long, Long>, Boolean>()
+
+    /** 关闭本地功能后爱心状态直接来自 pixiv 云端小说收藏（公开 + 私密），只放内存，不写本地。 */
+    private var cloudLiked by mutableStateOf<Map<Long, Set<Long>>>(emptyMap())
+
+    /** 单篇小说云端收藏的写操作；测试替换成不发请求的实现。 */
+    internal var syncLiked: suspend (Long, Long, Boolean) -> Unit = { owner, novelId, liked ->
+        BookmarkApi.setNovelLiked(owner, novelId, liked)
+    }
+
     var items by mutableStateOf<List<Novel>>(emptyList())
         private set
 
@@ -49,12 +60,29 @@ object NovelFavorites {
     }
 
     // 列表卡、详情和阅读器的喜欢按钮每次组合都会查成员；仅列表变化时重建一次 ID 集合，滚动中查询为 O(1)。
-    private val favoriteIds by derivedStateOf { items.mapTo(HashSet(items.size)) { it.id } }
+    // 关闭本地功能后只看云端收藏，与插画一致，不再读本地喜欢列表。
+    private val favoriteIds by derivedStateOf {
+        val owner = BookmarkApi.owner
+        if (owner > 0 && !AppSettings.localFeaturesEnabled) {
+            cloudLiked[owner].orEmpty()
+        } else {
+            items.mapTo(HashSet(items.size)) { it.id }
+        }
+    }
 
     fun contains(id: Long): Boolean = id in favoriteIds
 
     /** 切换喜欢状态，返回切换后是否已喜欢。 */
     fun toggle(novel: Novel): Boolean {
+        val owner = BookmarkApi.owner
+        if (owner > 0 && !AppSettings.localFeaturesEnabled) {
+            // 关掉本地功能后只同步云端收藏：爱心立刻点亮，不写入本地喜欢列表。
+            val liked = novel.id !in cloudLiked[owner].orEmpty()
+            setCloudLiked(owner, novel.id, liked)
+            sync(novel.id, liked)
+            if (liked) LikeAutomation.onNovelLiked(novel)
+            return liked
+        }
         val liked = !contains(novel.id)
         val next = if (liked) {
             // 正文可能很长，不入本地收藏；详情展开时再重新拉。
@@ -69,9 +97,65 @@ object NovelFavorites {
     }
 
     fun remove(id: Long) {
+        val owner = BookmarkApi.owner
+        if (owner > 0 && !AppSettings.localFeaturesEnabled) {
+            if (id in cloudLiked[owner].orEmpty()) {
+                setCloudLiked(owner, id, false)
+                sync(id, false)
+            }
+            return
+        }
         if (!contains(id)) return
         update(items.filterNot { it.id == id })
         sync(id, false)
+    }
+
+    private fun setCloudLiked(owner: Long, id: Long, liked: Boolean) {
+        val current = cloudLiked[owner].orEmpty()
+        val next = if (liked) current + id else current - id
+        if (next == current) return
+        cloudLiked = if (next.isEmpty()) cloudLiked - owner else cloudLiked + (owner to next)
+    }
+
+    /**
+     * 关闭本地功能后拉一次 pixiv 云端小说收藏（公开 + 私密）作为已点爱心的状态。
+     * 只在内存里保留，不写入本地喜欢列表；未登录、仍开着本地功能或分页失败都按失败返回。
+     */
+    suspend fun syncCloudLiked(): Result<Int> {
+        val owner = BookmarkApi.owner
+        if (owner <= 0 || AppSettings.localFeaturesEnabled) {
+            return Result.failure(IllegalStateException("cloud hearts not active"))
+        }
+        return try {
+            val fetched = pullLikedIds(owner)
+            if (BookmarkApi.owner != owner) return Result.failure(IllegalStateException("Account changed"))
+            val pendingTargets = synchronized(pending) {
+                pendingLiked.filterKeys { it.first == owner }.mapKeys { it.key.second }
+            }
+            val merged = mergeCloudLiked(fetched, pendingTargets)
+            cloudLiked = cloudLiked + (owner to merged)
+            Result.success(merged.size)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
+    private suspend fun pullLikedIds(owner: Long): Set<Long> {
+        val ids = LinkedHashSet<Long>()
+        for (visibility in BookmarkVisibility.entries) {
+            val seen = hashSetOf<BookmarkCursor?>()
+            var cursor: BookmarkCursor? = null
+            do {
+                currentCoroutineContext().ensureActive()
+                check(seen.add(cursor))
+                val page = BookmarkApi.novelWorks(owner, visibility, cursor)
+                page.items.forEach { if (it.id > 0) ids += it.id }
+                cursor = page.next
+            } while (cursor != null)
+        }
+        return ids
     }
 
     private fun update(next: List<Novel>) {
@@ -120,14 +204,20 @@ object NovelFavorites {
         if (owner <= 0) return
         val key = owner to novelId
         val job = synchronized(pending) {
+            pendingLiked[key] = liked
             val previous = pending[key]
             scope.launch(start = CoroutineStart.LAZY) {
                 previous?.join()
-                runCatching { BookmarkApi.setNovelLiked(owner, novelId, liked) }
+                runCatching { syncLiked(owner, novelId, liked) }
             }.also { pending[key] = it }
         }
         job.invokeOnCompletion {
-            synchronized(pending) { pending.remove(key, job) }
+            synchronized(pending) {
+                if (pending[key] === job) {
+                    pending.remove(key)
+                    pendingLiked.remove(key)
+                }
+            }
         }
         job.start()
     }
@@ -222,6 +312,13 @@ object NovelFavorites {
 
     private fun JsonObject.bool(key: String): Boolean =
         get(key)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asBoolean }.getOrNull() } ?: false
+}
+
+/** 云端拉到的 id 基础上叠加仍在同步中的点击意图：旧快照不能把刚点的爱心盖掉。 */
+internal fun mergeCloudLiked(fetched: Set<Long>, pending: Map<Long, Boolean>): Set<Long> {
+    val merged = fetched.toMutableSet()
+    pending.forEach { (id, liked) -> if (liked) merged += id else merged -= id }
+    return merged
 }
 
 /** 把云端公开收藏并入本地喜欢：只追加本地没有的，正文不入本地；没有新增时原样返回。 */
