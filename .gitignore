@@ -48,7 +48,3 @@ __pycache__/
 /docs/screenshots/profile.png
 /docs/screenshots/ranking.png
 /docs/screenshots/recommend.png
-
-# Android native builds and model weights
-.cxx/
-*.gguf

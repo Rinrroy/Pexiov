@@ -11,13 +11,6 @@ internal object TextTranslate {
     suspend fun translate(text: String, language: String, official: String? = null): String? {
         if (text.isBlank()) return null
         official?.trim()?.takeIf { it.isNotEmpty() && it != text }?.let { return it }
-        AiSettings.localModel?.let { model ->
-            return try {
-                LocalTranslation.translate(model, text)
-            } catch (_: TranslationFailure) {
-                null
-            }
-        }
         GoogleTranslate.translate(text, language)?.let { return it }
         if (!AiSettings.isReady()) return null
         val engine = AiSettings.snapshot()

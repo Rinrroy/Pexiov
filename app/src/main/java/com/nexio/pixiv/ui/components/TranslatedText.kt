@@ -75,7 +75,7 @@ fun rememberTranslatedText(text: String, official: String = ""): TranslatedText 
     val context = LocalContext.current
     val language = AiSettings.resolvedTargetLang
     val ready = official.trim().takeIf { it.isNotEmpty() && it != text }.orEmpty()
-    return remember(text, official, language, AiSettings.localModel) {
+    return remember(text, official, language) {
         TranslatedText(text, TagAbstractTranslation.cached(context, text, language) ?: ready.takeIf { it.isNotEmpty() }, ready)
     }
 }

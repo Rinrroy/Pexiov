@@ -92,8 +92,6 @@ object PrefsKeys {
     const val DIRECT_DOH_URL = "direct_doh_url"
     const val DIRECT_MIRROR_HOST = "direct_mirror_host"
     const val DIRECT_HOSTS = "direct_hosts"
-    const val AI_LAST_LOCAL_MODEL = "ai_last_local_model"
-    const val AI_LOCAL_MODEL = "ai_local_model"
     const val AI_ENABLED = "ai_translate_enabled"
     const val AI_TARGET = "ai_translate_target"
     const val AI_NO_THINKING = "ai_translate_no_thinking"
