@@ -1,5 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_2">
+        <item>Detail page: swipe left or right to flip through the previous/next work in the list you opened it from, with the whole page following your finger. Multi-page works still flip pages on the main image, and the viewer is not affected.</item>
+        <item>One-shot transition after swiping: going back slides the whole page out to the right instead of shrinking to the card you first opened; swiping back to that original work restores the shrink-to-card animation.</item>
+        <item>R-18 rankings (daily, weekly and others) now keep loading past the first page: they follow the API next-page cursor instead of assuming 30 items per page.</item>
+        <item>R-18 recommendations: when only the app token is signed in (no in-app web login), recommendations fall back to the R-18 ranking; switching the R-18 limit reloads Recommend, Feed, Search and related works.</item>
+        <item>Following list: pull-to-refresh fetches cloud follows again; details load with 4-way concurrency; covers are restored and Normal / No visible chapter / Unavailable states are separated; manga keeps paging to confirm the latest chapter when it is filtered.</item>
+        <item>Novel EPUB export: More menu in the novel detail and reader adds Export EPUB, splitting chapters and packing embedded images together.</item>
+        <item>With local features off, novel hearts now follow pixiv cloud novel bookmarks (public and private) and no longer need the switch toggled again after updating.</item>
+        <item>AI translation: custom providers can leave the API key empty for keyless free or self-hosted endpoints.</item>
+        <item>Search: back from a tag search opened inside a work returns to the previous search; a new option returns to the search home first when going back from results.</item>
+        <item>pixivision: a Past issues entry above the Recommend carousel opens a paged list of past features.</item>
+        <item>Downloads: Download all works by this artist in the artist More menu, and type page ranges in the page picker (for example 2-5 or 1,3,5-8).</item>
+    </string-array>
     <string-array name="changelog_1_7_1_6">
         <item>Novel daily ranking (and female ranking) fixed: adapts to the changed ranking page data format of pixiv, so the daily list is no longer empty.</item>
         <item>Series lists and the reader now sort chapters in true reading order (reversible), so previous/next no longer jumps; the novel reader adds a landscape button and returns to the same paragraph after rotation or font size changes.</item>
