@@ -339,6 +339,7 @@
     <string name="delete_reader_bookmark">刪除書籤</string>
     <string name="engine_setup_hint">去設定裡配介面、模型和目標語言喵</string>
     <string name="open_browser">在瀏覽器開啟</string>
+    <string name="pixivision_archive">往期特輯</string>
     <string name="copy_link">複製連結</string>
     <string name="font">字體</string>
     <string name="size">字號</string>

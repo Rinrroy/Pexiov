@@ -147,6 +147,7 @@ import com.nexio.pixiv.ui.screens.NovelReaderScreen
 import com.nexio.pixiv.ui.screens.NovelScreen
 import com.nexio.pixiv.ui.screens.OnboardingScreen
 import com.nexio.pixiv.ui.screens.PinnedHomeFilters
+import com.nexio.pixiv.ui.screens.PixivisionArchiveScreen
 import com.nexio.pixiv.ui.screens.PixivisionDetailScreen
 import com.nexio.pixiv.ui.screens.PrivacyPolicyScreen
 import com.nexio.pixiv.ui.screens.PrivacySettingsScreen
@@ -266,6 +267,11 @@ sealed interface Page {
     /** 小米小部件设置页（小米手机专属 2×2 / 4×2 / 4×4）；[widgetId] > 0 时只设置该组件实例。 */
     data class XiaomiWidgetSettings(val widgetId: Int = 0) : Page {
         override val key get() = if (widgetId > 0) "xiaomi-widget-settings-$widgetId" else "xiaomi-widget-settings"
+    }
+
+    /** pixivision 往期特辑列表。 */
+    data object PixivisionArchive : Page {
+        override val key get() = "pixivision-archive"
     }
 
     /** pixivision 特辑正文。 */
@@ -1719,6 +1725,12 @@ private fun NexioPixivAppContent(
                                                             context,
                                                             "https://www.pixiv.net/collections",
                                                         )
+                                                    },
+                                                )
+                                                Page.PixivisionArchive -> PixivisionArchiveScreen(
+                                                    onBack = { pop() },
+                                                    onOpen = { item ->
+                                                        push(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
                                                     },
                                                 )
                                                 is Page.Pixivision -> PixivisionDetailScreen(

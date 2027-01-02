@@ -339,6 +339,7 @@
     <string name="delete_reader_bookmark">删除书签</string>
     <string name="engine_setup_hint">去设置里配接口、模型和目标语言喵</string>
     <string name="open_browser">在浏览器打开</string>
+    <string name="pixivision_archive">往期特辑</string>
     <string name="copy_link">复制链接</string>
     <string name="font">字体</string>
     <string name="size">字号</string>

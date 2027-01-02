@@ -68,6 +68,7 @@ internal fun MainPagerContent(
             pushLatest.value(Page.Pixivision(item.id, item.title, item.coverUrl, item.category))
         }
     }
+    val openPixivisionArchive: () -> Unit = remember { { pushLatest.value(Page.PixivisionArchive) } }
     val openUser: (Long) -> Unit = remember { { pushLatest.value(Page.User(it)) } }
     val openBrowseSettings: () -> Unit = remember { { pushLatest.value(Page.BrowseSettings) } }
     val openSeries: (SeriesRef) -> Unit = remember { { pushLatest.value(Page.Series(it)) } }
@@ -104,6 +105,7 @@ internal fun MainPagerContent(
                     onOpenDetail = openDetail,
                     onOpenLogin = openLogin,
                     onOpenPixivision = openPixivision,
+                    onOpenPixivisionArchive = openPixivisionArchive,
                     favorites = favorites,
                     onOpenNovel = openNovel,
                     editBar = recommendEditBar,
