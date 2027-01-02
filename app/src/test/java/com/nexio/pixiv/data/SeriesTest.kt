@@ -45,6 +45,24 @@ class SeriesTest {
     }
 
     @Test
+    fun mangaKeepsPagingWhenLatestIsFilteredAndNoExplicitLatestWasGiven() = runBlocking {
+        val head = SeriesApi.parse(
+            manga,
+            """{"illusts":[{"id":3,"x_restrict":1},{"id":2}],"next_url":"https://app-api.pixiv.net/v1/illust/series?illust_series_id=42&offset=2"}""",
+            filter,
+        )
+        assertNull(head.latest)
+        assertFalse(head.latestResolved)
+        val tail = SeriesApi.parse(manga, """{"illusts":[{"id":1}],"next_url":null}""", filter)
+        val resolved = head.resolveLatest { cursor ->
+            assertEquals(head.next, cursor)
+            tail
+        }
+        assertEquals(1L, resolved.latest?.summary?.id)
+        assertTrue(resolved.latestResolved)
+    }
+
+    @Test
     fun novelTailUpdatesLatestWithoutDuplicatingChapters() = runBlocking {
         val head = SeriesApi.parse(novel, first, filter)
         val tail = SeriesApi.parse(novel, last, filter)
@@ -140,6 +158,26 @@ class SeriesTest {
         }
         assertTrue(loop.isFailure)
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun mangaContinuesToNextPageWhenFirstScreenIsFullyFiltered() = runBlocking {
+        val headJson = """
+            {"illust_series_detail":{"id":42,"title":"连载","series_work_count":3,"user":{"id":78,"name":"作者"}},
+             "illusts":[{"id":3,"is_muted":true}],
+             "next_url":"https://app-api.pixiv.net/v1/illust/series?illust_series_id=42&offset=1"}
+        """.trimIndent()
+        val head = SeriesApi.parse(manga, headJson, filter)
+        assertFalse(head.latestResolved)
+        assertNull(head.latest)
+        val tail = SeriesApi.parse(
+            manga,
+            """{"illusts":[{"id":2},{"id":1}],"next_url":null}""",
+            filter,
+        )
+        val resolved = head.resolveLatest { tail }
+        assertEquals(2L, resolved.latest?.illust?.id)
+        assertTrue(resolved.latestResolved)
     }
 
     @Test

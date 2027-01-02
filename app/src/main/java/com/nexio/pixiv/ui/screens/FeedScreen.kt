@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.haooz.nexioui.button.FlatTextButton
 import com.haooz.nexioui.card.Card
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
@@ -53,6 +54,7 @@ import com.haooz.softglass.backdrop.GlassBackdrop
 import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltConfig
 import com.haooz.softglass.melt.GlassMeltGroup
+import com.haooz.softglass.shape.continuousClip
 import com.nexio.pixiv.R
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.FavoritesStore
@@ -362,7 +364,7 @@ internal fun FeedScreen(
                 PagePullToRefresh(
                     isRefreshing = when (tab) {
                         0 -> if (followSub != WorkKind.NOVEL) viewModel.refreshing else viewModel.followNovelsRefreshing
-                        1 -> shelfBusy
+                        1 -> shelfBusy || cloudWatchLoading
                         2 -> viewModel.mypixivRefreshing
                         3 -> viewModel.newRefreshing
                         else -> false
@@ -370,7 +372,11 @@ internal fun FeedScreen(
                     onRefresh = {
                         when (tab) {
                             0 -> if (followSub != WorkKind.NOVEL) viewModel.refresh() else viewModel.refreshFollowNovels()
-                            1 -> scope.launch { SeriesStore.checkUpdates() }
+                            1 -> scope.launch {
+                                // 下拉刷新既要重拉 pixiv 云端追更，也要检查本地追更架更新。
+                                viewModel.refreshCloudWatch()
+                                if (localSeries) SeriesStore.checkUpdates()
+                            }
                             2 -> viewModel.refreshMypixiv()
                             3 -> viewModel.refreshNew()
                             else -> Unit
@@ -706,7 +712,7 @@ private fun feedItems(
                         )
                     }
                     emit.items(shelfRows, key = { it.key }, fullSpan = true, contentType = "series") { row ->
-                        SeriesShelfCard(row = row, onOpenSeries = onOpenSeries)
+                        SeriesShelfCard(row = row, issue = shelfIssues[row.key], onOpenSeries = onOpenSeries)
                     }
                 }
             }
@@ -860,43 +866,73 @@ private fun SeriesShelfSummary(
     }
 }
 
+/** 追更卡片封面的统一小缩略图：有图显示封面，没图用主题占位底色。 */
 @Composable
-private fun SeriesShelfCard(row: SeriesEntry, onOpenSeries: (SeriesRef) -> Unit) {
+internal fun SeriesCoverThumb(url: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.continuousClip(9.dp).background(NexioTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (url.isNotBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeriesShelfCard(row: SeriesEntry, issue: String?, onOpenSeries: (SeriesRef) -> Unit) {
     val kind = I18n.t(if (row.ref.novel) R.string.novel else R.string.manga)
+    val failed = row.latest == null && issue != null
     val status = when {
-        row.latest == null -> I18n.t(R.string.series_unavailable)
-        row.unread -> I18n.t(R.string.latest_chapter_unread)
-        else -> I18n.t(R.string.latest_chapter_read)
+        row.latest != null -> I18n.t(if (row.unread) R.string.latest_chapter_unread else R.string.latest_chapter_read)
+        failed -> I18n.t(R.string.series_unavailable)
+        else -> I18n.t(R.string.latest_chapter_unavailable)
     }
     Card(
         onClick = { onOpenSeries(row.ref) },
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        // 追更列表卡片去掉封面、统一三行单行文本：可读与无法读取的卡片高度一致。
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            NexioText(
-                text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
-                style = NexioTheme.textStyles.footnote2,
-                color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SeriesCoverThumb(
+                url = row.latest?.coverUrl.orEmpty(),
+                modifier = Modifier.width(58.dp).height(76.dp),
             )
-            NexioText(
-                text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
-                style = NexioTheme.textStyles.body1,
-                color = NexioTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            NexioText(
-                text = row.latest?.title?.ifBlank { "#${row.latest?.id}" }
-                    ?: I18n.t(R.string.series_unavailable_hint),
-                style = NexioTheme.textStyles.footnote2,
-                color = NexioTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NexioText(
+                    text = "$kind  ·  $status  ${row.latest?.date.orEmpty().take(10)}",
+                    style = NexioTheme.textStyles.footnote2,
+                    color = if (row.unread) NexioTheme.colorScheme.primary else NexioTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                NexioText(
+                    text = row.ref.title.ifBlank { "$kind #${row.ref.id}" },
+                    style = NexioTheme.textStyles.body1,
+                    color = NexioTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                NexioText(
+                    text = when {
+                        issue != null && row.latest == null -> "${I18n.t(R.string.i_couldnt_refresh_this_time)} · $issue"
+                        row.latest != null -> row.latest.title.ifBlank { "#${row.latest.id}" }
+                        else -> I18n.t(R.string.latest_chapter_unavailable)
+                    },
+                    style = NexioTheme.textStyles.footnote2,
+                    color = NexioTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -953,6 +989,10 @@ private fun CloudWatchCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SeriesCoverThumb(
+                url = series.coverUrl.ifBlank { series.latest?.coverUrl.orEmpty() },
+                modifier = Modifier.width(58.dp).height(76.dp),
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NexioText(
                     text = "$kind  ·  ${I18n.t(R.string.series_cloud_watch)}",
@@ -962,10 +1002,10 @@ private fun CloudWatchCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 NexioText(
-                    text = if (series.unavailable) {
-                        I18n.t(R.string.series_unavailable)
-                    } else {
-                        series.ref.title.ifBlank { "$fallback #${series.ref.id}" }
+                    text = when {
+                        series.unavailable -> I18n.t(R.string.series_unavailable)
+                        series.ref.title.isNotBlank() -> series.ref.title
+                        else -> "$fallback #${series.ref.id}"
                     },
                     style = NexioTheme.textStyles.body1,
                     color = if (series.unavailable) color else NexioTheme.colorScheme.onSurface,

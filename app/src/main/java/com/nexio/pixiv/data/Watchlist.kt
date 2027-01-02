@@ -7,8 +7,11 @@ import com.nexio.pixiv.R
 import com.nexio.pixiv.data.I18n.t
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -19,6 +22,10 @@ internal data class WatchSeries(
     val authorId: Long = 0L,
     /** 系列详情读取失败：作品可能已被删除或隐藏，卡片上标成无法读取。 */
     val unavailable: Boolean = false,
+    /** 系列本身可读，但当前过滤口径下没有可显示的章节（与 [unavailable] 区分）。 */
+    val noVisibleChapter: Boolean = false,
+    /** 封面：最新篇不可显示时退回到任一可显示章节的封面，与章节状态分开判断。 */
+    val coverUrl: String = "",
 )
 
 /** 云端追更列表的一页：系列 id、总数和最大页码。 */
@@ -242,27 +249,63 @@ internal object WatchlistApi {
         ) { "{}" }
     }
 
-    /** 把追更的小说与漫画系列 id 补成可显示的条目（标题 + 最新篇）。单个系列失败不影响其它。 */
+    /** 云端追更详情并发上限：太快容易触发限流，逐条串行又明显偏慢。 */
+    internal const val DETAIL_CONCURRENCY = 4
+
+    /**
+     * 把追更的小说与漫画系列 id 补成可显示的条目（标题 + 最新篇 + 封面）。
+     * 详情请求按 [DETAIL_CONCURRENCY] 路并发，结果顺序与 [refs] 保持一致；单个系列失败不影响其它。
+     */
     suspend fun load(account: Long): List<WatchSeries> {
         val refs = loadWatchRefs(::watchedSeriesIds, ::watchedMangaSeriesIds)
         val filter = SeriesFilter(mature = true, explicit = true, ai = true)
-        val out = ArrayList<WatchSeries>(refs.size)
-        for (ref in refs) {
-            currentCoroutineContext().ensureActive()
-            val page = try {
-                SeriesApi.load(account, ref, filter)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Exception) {
-                null
+        return loadDetails(refs) { ref ->
+            // 小说首屏可能只有前几话、看不到最新篇：继续翻页直到确认最新篇，
+            // 避免「可读但首屏没最新篇」被误判成暂无可显示章节。
+            SeriesApi.load(account, ref, filter).resolveLatest { cursor ->
+                SeriesApi.load(account, ref, filter, cursor)
             }
-            out += WatchSeries(
-                ref = SeriesRef(ref.id, page?.ref?.title.orEmpty(), novel = ref.novel),
-                latest = page?.latest?.summary,
-                authorId = page?.authorId ?: 0L,
-                unavailable = page == null,
-            )
         }
-        return out
+    }
+
+    /** 并发抓详情并保持与 [refs] 相同的顺序；单条失败记为 [WatchSeries.unavailable]。 */
+    internal suspend fun loadDetails(
+        refs: List<SeriesRef>,
+        fetch: suspend (SeriesRef) -> SeriesPage?,
+    ): List<WatchSeries> {
+        if (refs.isEmpty()) return emptyList()
+        val out = arrayOfNulls<WatchSeries>(refs.size)
+        var next = 0
+        supervisorScope {
+            (0 until minOf(DETAIL_CONCURRENCY, refs.size)).map {
+                async(Dispatchers.IO) {
+                    while (true) {
+                        val index = synchronized(out) {
+                            if (next >= refs.size) return@async
+                            next++
+                        }
+                        val ref = refs[index]
+                        currentCoroutineContext().ensureActive()
+                        val page = try {
+                            fetch(ref)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            null
+                        }
+                        out[index] = WatchSeries(
+                            ref = SeriesRef(ref.id, page?.ref?.title.orEmpty(), novel = ref.novel),
+                            latest = page?.latest?.summary,
+                            authorId = page?.authorId ?: 0L,
+                            unavailable = page == null,
+                            noVisibleChapter = page != null && page.latest == null,
+                            coverUrl = page?.latest?.summary?.coverUrl.orEmpty()
+                                .ifBlank { page?.chapters?.firstNotNullOfOrNull { it.summary.coverUrl.ifBlank { null } }.orEmpty() },
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        return out.filterNotNull()
     }
 }
