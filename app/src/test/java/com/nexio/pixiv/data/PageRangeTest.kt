@@ -13,6 +13,8 @@ class PageRangeTest {
         assertEquals(setOf(3), parsePageRange(" 4 ", 10))
         assertEquals(setOf(0, 1, 2), parsePageRange("1，2、3", 10))
         assertEquals(setOf(1, 2), parsePageRange("２－３", 10))
+        assertEquals(setOf(0, 1, 2), parsePageRange("1 - 3", 10))
+        assertEquals(setOf(0, 2, 3, 4), parsePageRange("1, 3 - 5", 10))
     }
 
     @Test

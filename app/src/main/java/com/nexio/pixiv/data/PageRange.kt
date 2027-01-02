@@ -19,7 +19,8 @@ internal fun parsePageRange(input: String, totalPages: Int): Set<Int>? {
                 },
             )
         }
-    }.trim()
+        // 「1 - 3」这种数字两侧带空格的范围写法也接受；逗号/空白作为分隔符的语义不变。
+    }.trim().replace(Regex("""(?<=\d)\s*-\s*(?=\d)"""), "-")
     if (normalized.isEmpty()) return null
     val result = sortedSetOf<Int>()
     normalized.split(',', ' ', '\t', '\n').filter { it.isNotBlank() }.forEach { raw ->
