@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_2_1">
+        <item>pixivision 往期特輯：推薦頁長按輪播卡片即可進入往期，去掉原來的小字入口，單列與多列瀑布流都能用。</item>
+        <item>往期特輯頁：修復頂部大標題與第一張卡片重疊。</item>
+    </string-array>
     <string-array name="changelog_1_7_2">
         <item>詳情頁左右滑動切換清單中的上一個/下一個作品，整頁跟隨手指翻頁；多 P 作品在主圖上左右滑仍然是翻頁，看圖器不受影響。</item>
         <item>一鏡到底開啟的詳情左右滑換作品後，返回改為整頁向右滑出，不再縮回原來那張卡片；滑回最初的作品再返回，仍恢復一鏡到底縮回動畫。</item>
