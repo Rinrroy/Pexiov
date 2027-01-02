@@ -2330,6 +2330,26 @@ internal fun NovelReaderScreen(
                 showMore = false
                 onOpenAi()
             },
+            onExportEpub = {
+                showMore = false
+                scope.launch {
+                    val book = detail ?: shown.copy(content = content)
+                    val result = withContext(Dispatchers.IO) {
+                        NovelSaver.saveEpub(
+                            context = context,
+                            novel = book,
+                            subDir = if (com.nexio.pixiv.data.AppSettings.saveByType) "小说" else "",
+                        )
+                    }
+                    toast(
+                        if (result.isSuccess) {
+                            t(R.string.saved_download_nexio_pixiv)
+                        } else {
+                            t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
+                        },
+                    )
+                }
+            },
             onExport = {
                 showMore = false
                 scope.launch {

@@ -347,6 +347,8 @@
     <string name="size_margins_paper_are_settings">文字サイズや余白、紙色は「設定」から変えられます。</string>
     <string name="characters">文字数</string>
     <string name="export">書き出し</string>
+    <string name="export_epub">EPUB で書き出す</string>
+    <string name="saves_text_and_images_as_epub">本文と挿絵をまとめて EPUB として保存</string>
     <string name="export_txt">TXT を書き出す</string>
     <string name="expand_description">続きを読む</string>
     <string name="saved_download_nexio_pixiv">Download/NexioPixiv に保存しました</string>

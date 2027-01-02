@@ -245,6 +245,32 @@ fun NovelScreen(
         }
     }
 
+    fun saveEpub() {
+        val current = detail
+        if (current == null || current.content.isBlank()) {
+            hint = t(R.string.text_not_loaded_yet)
+            toast(t(R.string.text_not_loaded_yet))
+            viewModel.load()
+            return
+        }
+        hint = t(R.string.saving)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                NovelSaver.saveEpub(
+                    context = context,
+                    novel = current,
+                    subDir = if (AppSettings.saveByType) "小说" else "",
+                )
+            }
+            hint = if (result.isSuccess) {
+                t(R.string.saved_download_nexio_pixiv)
+            } else {
+                t(R.string.save_error, result.exceptionOrNull()?.message.orEmpty())
+            }
+            toast(hint ?: "")
+        }
+    }
+
     fun copyLink() {
         scope.launch {
             clipboard.setClipEntry(
@@ -581,6 +607,10 @@ fun NovelScreen(
                     onExport = {
                         showMore = false
                         saveTxt()
+                    },
+                    onExportEpub = {
+                        showMore = false
+                        saveEpub()
                     },
                     onCopyLink = {
                         showMore = false
@@ -1168,6 +1198,7 @@ private fun NovelMoreSheet(
     backdrop: GlassBackdrop,
     onDismiss: () -> Unit,
     onExport: () -> Unit,
+    onExportEpub: () -> Unit,
     onCopyLink: () -> Unit,
     onOpenBrowser: () -> Unit,
 ) {
@@ -1189,6 +1220,11 @@ private fun NovelMoreSheet(
                     title = t(R.string.export_txt),
                     summary = t(R.string.saves_full_text_as_download),
                     onClick = onExport,
+                )
+                BasicComponent(
+                    title = t(R.string.export_epub),
+                    summary = t(R.string.saves_text_and_images_as_epub),
+                    onClick = onExportEpub,
                 )
                 BasicComponent(title = t(R.string.copy_link), onClick = onCopyLink)
                 BasicComponent(title = t(R.string.open_browser), onClick = onOpenBrowser)

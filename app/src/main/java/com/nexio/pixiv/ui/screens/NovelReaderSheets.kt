@@ -694,6 +694,7 @@ internal fun ReaderMoreSheet(
     onSelectTranslationMode: (NovelTranslationMode) -> Unit,
     onOpenAi: () -> Unit,
     onExport: () -> Unit,
+    onExportEpub: () -> Unit,
     onOpenBrowser: () -> Unit,
     onCopyLink: () -> Unit,
 ) {
@@ -765,6 +766,12 @@ internal fun ReaderMoreSheet(
                     title = t(R.string.export_txt),
                     summary = t(R.string.saves_full_text_as_download),
                     onClick = onExport,
+                )
+                ReaderRowDivider()
+                BasicComponent(
+                    title = t(R.string.export_epub),
+                    summary = t(R.string.saves_text_and_images_as_epub),
+                    onClick = onExportEpub,
                 )
                 ReaderRowDivider()
                 BasicComponent(title = t(R.string.open_browser), onClick = onOpenBrowser)

@@ -352,6 +352,8 @@
     <string name="size_margins_paper_are_settings">Size, margins and paper are in Settings.</string>
     <string name="characters">Characters</string>
     <string name="export">Export</string>
+    <string name="export_epub">Export EPUB</string>
+    <string name="saves_text_and_images_as_epub">Saves text and embedded images as an EPUB</string>
     <string name="export_txt">Export TXT</string>
     <string name="expand_description">More</string>
     <string name="saved_download_nexio_pixiv">Saved to Download/NexioPixiv</string>
