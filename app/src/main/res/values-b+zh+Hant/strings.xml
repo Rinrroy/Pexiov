@@ -1512,5 +1512,18 @@
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">這位繪師還沒有寫簡介</string>
     <string name="open_image">Open</string>
+    <string name="local_translation">本機翻譯</string>
+    <string name="local_translation_enable">日文譯為簡體中文</string>
+    <string name="local_translation_hint">在手機上辨識並翻譯漫畫對白，也適用於簡介、留言和小說。失敗時不會改用線上翻譯。</string>
+    <string name="mt_manage">管理模型</string>
+    <string name="mt_notice">建議使用 Wi-Fi 下載，下載後點選啟用。中斷後可繼續下載。</string>
+    <string name="mt_license">僅限個人學習研究 · 禁止商用</string>
+    <string name="mt_source">模型主頁</string>
+    <string name="mt_resume">繼續下載</string>
+    <string name="mt_verify">正在驗證…</string>
+    <string name="mt_failed">操作失敗，請檢查網路和儲存空間後重試。</string>
+    <string name="mt_space">儲存空間不足</string>
+    <string name="mt_active">使用中</string>
+    <string name="mt_remove">刪除 %1$s 的本機檔案？</string>
 </resources>
 

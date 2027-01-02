@@ -25,7 +25,13 @@ internal data class MangaBox(val left: Int, val top: Int, val right: Int, val bo
     }
 }
 
-internal data class MangaBubble(val box: MangaBox, val text: String, val vertical: Boolean, val bold: Boolean)
+internal data class MangaBubble(
+    val box: MangaBox,
+    val text: String,
+    val vertical: Boolean,
+    val bold: Boolean,
+    val fromOcr: Boolean = false,
+)
 
 internal object MangaLettering {
     const val VERSION = "manga-lettering-v2"
@@ -80,7 +86,7 @@ internal object MangaLettering {
             else -> box.height > box.width
         }
         val bold = row["bold"]?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
-        return MangaBubble(box, text, vertical, bold)
+        return MangaBubble(box, text, vertical, bold, row["ocr"]?.toString() == "true")
     }
 
     /** 已经成功嵌入的框优先，补译只添加缺失区域。 */
@@ -102,6 +108,7 @@ internal object MangaLettering {
         data class Pairing(val row: Int, val hint: Int, val score: Float)
         val pairings = mutableListOf<Pairing>()
         bubbles.forEachIndexed { i, bubble ->
+            if (bubble.fromOcr) return@forEachIndexed
             val b = bubble.box
             hints.forEachIndexed { j, hint ->
                 val overlap = hint.overlap(b)
@@ -134,6 +141,7 @@ internal object MangaLettering {
 
     /** 旧缓存或识图服务把错开的对白合成大框时，按阅读顺序和标点拆回原位置。 */
     fun splitCombined(row: MangaBubble, hints: List<MangaBox>): List<MangaBubble> {
+        if (row.fromOcr) return emptyList()
         val parts = hints.filter { it.overlap(row.box) >= it.area * .68 }
         if (parts.size != 2 || parts.sumOf { it.area } < row.box.area * .23) return emptyList()
         val (a, b) = parts.sortedBy { if (row.vertical) -it.right else it.top }
@@ -160,6 +168,7 @@ internal object MangaLettering {
                     addProperty("text", bubble.text)
                     addProperty("dir", if (bubble.vertical) "v" else "h")
                     addProperty("bold", bubble.bold)
+                    if (bubble.fromOcr) addProperty("ocr", true)
                 },
             )
         }

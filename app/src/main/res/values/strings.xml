@@ -1540,5 +1540,18 @@
     <string name="user_profile_workspace_photo">Workspace photo</string>
     <string name="user_profile_no_bio">No bio yet</string>
     <string name="open_image">Open</string>
+    <string name="local_translation">On-device translation</string>
+    <string name="local_translation_enable">Translate Japanese to Simplified Chinese</string>
+    <string name="local_translation_hint">Recognizes Japanese manga text on this phone. Also translates descriptions, comments and novels. No online translation fallback.</string>
+    <string name="mt_manage">Manage models</string>
+    <string name="mt_notice">Download on Wi-Fi, then enable a model. Interrupted downloads can be resumed.</string>
+    <string name="mt_license">Personal study and research only · Non-commercial</string>
+    <string name="mt_source">Model card</string>
+    <string name="mt_resume">Resume</string>
+    <string name="mt_verify">Verifying…</string>
+    <string name="mt_failed">Operation failed. Check your network and storage, then retry.</string>
+    <string name="mt_space">Insufficient storage</string>
+    <string name="mt_active">In use</string>
+    <string name="mt_remove">Delete local files for %1$s?</string>
 </resources>
 

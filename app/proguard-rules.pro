@@ -36,3 +36,6 @@
 -keep class * extends androidx.room.RoomDatabase {
     <init>();
 }
+
+# JNI exports reference this name directly.
+-keep class com.nexio.pixiv.data.LocalTranslation { native <methods>; }

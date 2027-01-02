@@ -101,6 +101,7 @@ fun SettingsPage(
                     RowPosition.Last,
                     onOpenAiTranslate,
                     detail = when {
+                        AiSettings.localModel != null -> AiSettings.engineLabel
                         !AiSettings.enabled -> t(R.string.settings_off)
                         !AiSettings.isReady() -> t(R.string.not_set_up)
                         else -> AiSettings.engineLabel

@@ -81,7 +81,12 @@ import com.nexio.pixiv.data.AiSettings
 import com.nexio.pixiv.data.AiTranslator
 import com.nexio.pixiv.data.AppSettings
 import com.nexio.pixiv.data.I18n.t
+import com.nexio.pixiv.data.LocalTranslation
+import com.nexio.pixiv.data.ModelDownloads
+import com.nexio.pixiv.data.ModelFile
+import com.nexio.pixiv.data.ModelSpec
 import com.nexio.pixiv.data.TranslationRules
+import com.nexio.pixiv.data.modelCatalog
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
 import com.nexio.pixiv.ui.components.LocalScrollToTopController
@@ -122,6 +127,7 @@ fun AiScreen(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val local = AiSettings.localModel
     var enabled by remember { mutableStateOf(AiSettings.enabled) }
     var draft by remember { mutableStateOf(AiSettings.profile) }
     var targetLang by remember { mutableStateOf(AiSettings.targetLang) }
@@ -202,8 +208,8 @@ fun AiScreen(
     ) { _ ->
         DetailPageBackdrop(
             modifier = Modifier.fillMaxSize(),
-            recordKey = remember(provider.id, draft, testState, rulesEnabled, importing, targetLang) {
-                listOf(provider.id, draft, testState, rulesEnabled, importing, targetLang)
+            recordKey = remember(provider.id, draft, testState, rulesEnabled, importing, targetLang, local) {
+                listOf(provider.id, draft, testState, rulesEnabled, importing, targetLang, local)
             },
             content = { scrollBehavior, backdrop ->
                 LazyColumn(
@@ -221,6 +227,10 @@ fun AiScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (LocalTranslation.supported) {
+                        item { LocalModelSettings() }
+                    }
+                    if (local != null) return@LazyColumn
                     item {
                         SettingsGroup(title = t(R.string.translation_engine)) {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -646,4 +656,100 @@ internal fun ApiKeyField(
             )
         }
     }
+}
+
+@Composable
+private fun LocalModelSettings() {
+    val local = AiSettings.localModel
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ModelDownloads.status.busy) }
+    SettingsGroup(title = t(R.string.local_translation)) {
+        SwitchPreference(
+            title = local?.label ?: t(R.string.local_translation_enable),
+            summary = t(R.string.local_translation_hint),
+            checked = local != null,
+            onCheckedChange = {
+                val model = if (it) AiSettings.preferredLocal() else null
+                if (it && (model == null || ModelDownloads.status.busy)) expanded = true else AiSettings.selectLocal(model)
+            },
+            modifier = Modifier.preferenceClip(RowPosition.First),
+        )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            ModelButton(if (expanded) t(R.string.collapse) else t(R.string.mt_manage)) { expanded = !expanded }
+            if (expanded) {
+                NexioText(text = t(R.string.mt_notice), fontSize = 13.sp, color = NexioTheme.colorScheme.onSurfaceVariantSummary)
+                for (spec in modelCatalog) {
+                    LocalModelRow(spec)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalModelRow(spec: ModelSpec) {
+    val context = LocalContext.current
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val status = ModelDownloads.status
+    val current = status.takeIf { it.id == spec.id }
+    val installed = AiSettings.localModels.find { it.id == spec.id }
+    val active = AiSettings.localModel?.id == spec.id
+    var confirm by remember { mutableStateOf(false) }
+    val file = remember(spec) { ModelFile(spec, spec.destination(context)) }
+    val partial = remember(status.busy, installed) { file.offset }
+    val bytes = if (current?.busy == true) current.bytes else partial
+    val license = spec.license.ifEmpty { t(R.string.mt_license) }
+    val size = android.text.format.Formatter.formatFileSize(context, spec.bytes)
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        NexioText(text = "${spec.label} · $size", fontWeight = FontWeight.Medium, fontSize = 16.sp)
+        NexioText(text = "${spec.id} · $license", fontSize = 13.sp, color = NexioTheme.colorScheme.onSurfaceVariantSummary)
+        if (current?.error == true || current?.full == true) {
+            NexioText(text = t(if (current.full) R.string.mt_space else R.string.mt_failed), color = NexioTheme.colorScheme.error)
+        }
+        if (confirm && !status.busy && !active) {
+            NexioText(text = t(R.string.mt_remove, spec.label))
+            Row {
+                ModelButton(t(R.string.cancel)) { confirm = false }
+                ModelButton(t(R.string.delete)) {
+                    confirm = false
+                    ModelDownloads.start(context, spec, delete = true)
+                }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ModelButton(t(R.string.mt_source)) {
+                    runCatching { uri.openUri(spec.source) }.onFailure {
+                        Toast.makeText(context, t(R.string.failed), Toast.LENGTH_SHORT).show()
+                    }
+                }
+                when {
+                    active -> NexioText(text = t(R.string.mt_active), color = NexioTheme.colorScheme.primary)
+                    current?.busy == true && installed == null -> {
+                        NexioText(text = if (bytes == spec.bytes) t(R.string.mt_verify) else "${bytes * 100 / spec.bytes}%")
+                        ModelButton(t(R.string.pause)) { ModelDownloads.pause() }
+                    }
+                    installed != null -> ModelButton(t(R.string.enable), !status.busy) { AiSettings.selectLocal(installed) }
+                    else -> ModelButton(t(if (bytes > 0) R.string.mt_resume else R.string.download), !status.busy) {
+                        ModelDownloads.start(context, spec)
+                    }
+                }
+                if (!active && !status.busy && (installed != null || partial > 0)) {
+                    ModelButton(t(R.string.delete)) { confirm = true }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelButton(label: String, enabled: Boolean = true, click: () -> Unit) {
+    FlatTextButton(
+        text = label,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColorsPrimary(),
+        cornerRadius = 100.dp,
+        minWidth = 48.dp,
+        minHeight = 40.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        onClick = click,
+    )
 }

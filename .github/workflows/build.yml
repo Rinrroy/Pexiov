@@ -48,7 +48,9 @@ jobs:
           sdk_dir="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           echo "ANDROID_SDK_DIR=$sdk_dir" >> "$GITHUB_ENV"
           echo "sdk.dir=$sdk_dir" > local.properties
-          # ubuntu-latest 已预装这两个组件，镜像缺少时才调用 sdkmanager。
+          if [[ ! -d "$sdk_dir/ndk/28.2.13676358" || ! -x "$sdk_dir/cmake/3.22.1/bin/cmake" ]]; then
+            "$sdk_dir/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1"
+          fi
           if [[ ! -f "$sdk_dir/platforms/android-37.2/android.jar" || ! -x "$sdk_dir/build-tools/37.0.0/apksigner" ]]; then
             yes | "$sdk_dir/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
           fi
@@ -108,6 +110,10 @@ jobs:
           fi
           apk="$build_name.apk"
           mv app/build/outputs/apk/"$BUILD_TYPE"/*.apk "$apk"
+          if unzip -Z1 "$apk" | grep -iE '\.gguf(\.part)?$'; then
+            echo "::error::Translation weights must be downloaded separately"
+            exit 1
+          fi
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
           if [[ "$BUILD_TYPE" == release ]]; then
             mapping="$build_name-mapping.txt"

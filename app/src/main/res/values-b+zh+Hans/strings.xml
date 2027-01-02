@@ -1512,5 +1512,18 @@
     <string name="user_profile_workspace_photo">工作台照片</string>
     <string name="user_profile_no_bio">这位画师还没有写简介</string>
     <string name="open_image">Open</string>
+    <string name="local_translation">本地翻译</string>
+    <string name="local_translation_enable">日文译为简体中文</string>
+    <string name="local_translation_hint">在手机上识别和翻译漫画对白，也适用于简介、评论和小说。失败时不会转到在线翻译。</string>
+    <string name="mt_manage">管理模型</string>
+    <string name="mt_notice">建议使用 Wi-Fi 下载，下载后点击启用。中断后可继续下载。</string>
+    <string name="mt_license">仅限个人学习研究 · 禁止商用</string>
+    <string name="mt_source">模型主页</string>
+    <string name="mt_resume">继续下载</string>
+    <string name="mt_verify">正在校验…</string>
+    <string name="mt_failed">操作失败，请检查网络和存储空间后重试。</string>
+    <string name="mt_space">存储空间不足</string>
+    <string name="mt_active">使用中</string>
+    <string name="mt_remove">删除 %1$s 的本地文件？</string>
 </resources>
 

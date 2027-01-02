@@ -1512,5 +1512,18 @@
     <string name="user_profile_workspace_photo">作業環境の写真</string>
     <string name="user_profile_no_bio">自己紹介はまだありません</string>
     <string name="open_image">Open</string>
+    <string name="local_translation">端末内翻訳</string>
+    <string name="local_translation_enable">日本語を簡体字中国語に翻訳</string>
+    <string name="local_translation_hint">漫画の文字認識と翻訳を端末内で行います。紹介文、コメント、小説にも対応。失敗時にオンライン翻訳には切り替えません。</string>
+    <string name="mt_manage">モデル管理</string>
+    <string name="mt_notice">Wi-Fi でのダウンロードを推奨します。完了後に有効にしてください。中断しても再開できます。</string>
+    <string name="mt_license">個人の学習・研究専用、商用禁止</string>
+    <string name="mt_source">モデル情報</string>
+    <string name="mt_resume">再開</string>
+    <string name="mt_verify">検証中…</string>
+    <string name="mt_failed">失敗しました。ネットワークと空き容量を確認してください。</string>
+    <string name="mt_space">空き容量が不足しています</string>
+    <string name="mt_active">使用中</string>
+    <string name="mt_remove">%1$s のローカルファイルを削除しますか？</string>
 </resources>
 

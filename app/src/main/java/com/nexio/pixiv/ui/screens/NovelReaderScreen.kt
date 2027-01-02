@@ -343,11 +343,11 @@ internal fun NovelReaderScreen(
         translationMode = mode
         NovelReaderSettings.updateTranslationMode(mode)
     }
-    var translatedTitle by remember(novel.id, language) {
+    var translatedTitle by remember(novel.id, language, rules) {
         mutableStateOf(shown.titleTranslation.takeIf { it.isNotBlank() })
     }
     var translateJob by remember(novel.id, language, rules, lines) { mutableStateOf<Job?>(null) }
-    var titleJob by remember(novel.id, language) { mutableStateOf<Job?>(null) }
+    var titleJob by remember(novel.id, language, rules) { mutableStateOf<Job?>(null) }
     var cacheReady by remember(novel.id, language, rules, lines) { mutableStateOf(false) }
     val translating = translateJob != null
     val hasTranslation = progress.done > 0 || progress.complete || progress.issues.isNotEmpty()
@@ -478,7 +478,7 @@ internal fun NovelReaderScreen(
     }
 
     // 已有译文或进入译文/双语模式时，缺标题译文就补一条（官方译文优先，其次 AI）。
-    LaunchedEffect(displayMode, shown.title, translatedTitle) {
+    LaunchedEffect(displayMode, shown.title, translatedTitle, rules) {
         if (displayMode == NovelTranslationMode.OFF) return@LaunchedEffect
         if (!translatedTitle.isNullOrBlank()) return@LaunchedEffect
         if (!isTranslatableProse(shown.title) || !AiSettings.isReady()) return@LaunchedEffect
