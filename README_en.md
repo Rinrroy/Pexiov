@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Rinrroy/Pexiov/releases/download/v1.7.2/Pexiov-1.7.2.apk"><b>⬇️ Download Pexiov-1.7.2.apk</b></a>
+  <a href="https://github.com/Rinrroy/Pexiov/releases/download/v1.7.2.1/Pexiov-1.7.2.1.apk"><b>⬇️ Download Pexiov-1.7.2.1.apk</b></a>
   &nbsp;·&nbsp; Android 13+
-  &nbsp;·&nbsp; <a href="https://github.com/Rinrroy/Pexiov/releases/tag/v1.7.2">Release notes and SHA-256</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Rinrroy/Pexiov/releases/tag/v1.7.2.1">Release notes and SHA-256</a>
 </p>
 
 <p align="center">

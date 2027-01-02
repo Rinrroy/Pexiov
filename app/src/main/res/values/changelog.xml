@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="changelog_1_7_2_1">
+        <item>pixivision past issues: long-press a carousel card on Recommend to open past issues. The small text entry is gone and long-press works in every column layout.</item>
+        <item>Past issues page: fixed the large title overlapping the first card.</item>
+    </string-array>
     <string-array name="changelog_1_7_2">
         <item>Detail page: swipe left or right to flip through the previous/next work in the list you opened it from, with the whole page following your finger. Multi-page works still flip pages on the main image, and the viewer is not affected.</item>
         <item>One-shot transition after swiping: going back slides the whole page out to the right instead of shrinking to the card you first opened; swiping back to that original work restores the shrink-to-card animation.</item>
