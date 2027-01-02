@@ -213,6 +213,9 @@
     <string name="download_history_retry">ダウンロード履歴に問題があります。キューから再試行してください。</string>
     <string name="pages_already_queued">選択したページはすでにダウンロード履歴にあります。</string>
     <string name="added_download_queue">ダウンロードキューに追加しました</string>
+    <string name="page_range_hint">ページ範囲（1-%1$d）、例：2-5 / 1,3,5-8</string>
+    <string name="page_range_apply">適用</string>
+    <string name="page_range_invalid">1-%1$d の範囲で入力してください（例：2-5 / 1,3,5-8）</string>
     <string name="select_pages_download">ダウンロードするページを選択</string>
     <string name="deselect_all">すべて解除</string>
     <string name="select_all">すべて選択</string>
