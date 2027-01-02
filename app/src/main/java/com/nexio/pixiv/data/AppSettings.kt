@@ -335,6 +335,15 @@ object AppSettings {
         persistBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, value)
     }
 
+    /** 搜索页有结果时按返回先清空搜索、回到搜索首页，而不是直接退出搜索页。 */
+    var searchBackToHome by mutableStateOf(false)
+        private set
+
+    fun updateSearchBackToHome(value: Boolean) {
+        searchBackToHome = value
+        persistBoolean(PrefsKeys.SEARCH_BACK_TO_HOME, value)
+    }
+
     /** 匿名使用统计：只记事件名和分类属性（搜索类型、作品类型等），不记搜索词与账号。 */
     var analyticsEnabled by mutableStateOf(true)
         private set
@@ -458,6 +467,7 @@ object AppSettings {
         localFeaturesEnabled = prefs.getBoolean(PrefsKeys.LOCAL_FEATURES_ENABLED, true)
         localSeriesEnabled = prefs.getBoolean(PrefsKeys.LOCAL_SERIES_ENABLED, true)
         disablePredictiveBack = prefs.getBoolean(PrefsKeys.DISABLE_PREDICTIVE_BACK, false)
+        searchBackToHome = prefs.getBoolean(PrefsKeys.SEARCH_BACK_TO_HOME, false)
         analyticsEnabled = prefs.getBoolean(PrefsKeys.ANALYTICS_ENABLED, true)
         PrivacyConsent.refresh()
         // 材质档：走 AppMaterialSettings（含能力降级与 NexioMaterial 同步），旧版序号键自动迁移

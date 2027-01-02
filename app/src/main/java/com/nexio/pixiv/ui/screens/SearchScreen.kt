@@ -183,6 +183,87 @@ internal object SearchSession {
         borrowPaginationEnded = false
         borrowFallbackNotice = null
     }
+
+    /** 清空当前搜索回到搜索首页（标签墙）。 */
+    fun clearSearch() {
+        query = ""
+        resetResults()
+    }
+
+    /** 一次搜索的完整状态快照：从搜索结果里的详情再点标签搜索时保存，返回时恢复。 */
+    private data class Snapshot(
+        val query: String,
+        val lastQuery: String,
+        val searched: Boolean,
+        val results: List<Illust>,
+        val users: List<PixivUser>,
+        val topicArtists: List<PixShaftArtist>,
+        val novels: List<Novel>,
+        val page: Int,
+        val nextUrl: String?,
+        val endReached: Boolean,
+        val error: String?,
+        val searchType: Int,
+        val borrowSession: BorrowedSession<PixShaftAccountPayload>?,
+        val borrowTelemetry: BorrowTelemetryFlow?,
+        val usedBorrow: Boolean,
+        val borrowPaginationEnded: Boolean,
+        val borrowFallbackNotice: String?,
+    )
+
+    private val snapshots = ArrayDeque<Snapshot>()
+
+    fun pushSnapshot() {
+        snapshots.addLast(
+            Snapshot(
+                query = query,
+                lastQuery = lastQuery,
+                searched = searched,
+                results = results,
+                users = users,
+                topicArtists = topicArtists,
+                novels = novels,
+                page = page,
+                nextUrl = nextUrl,
+                endReached = endReached,
+                error = error,
+                searchType = searchType,
+                borrowSession = borrowSession,
+                borrowTelemetry = borrowTelemetry,
+                usedBorrow = usedBorrow,
+                borrowPaginationEnded = borrowPaginationEnded,
+                borrowFallbackNotice = borrowFallbackNotice,
+            ),
+        )
+    }
+
+    /** 恢复上一次搜索；没有快照时返回 false，由调用方正常退出搜索页。 */
+    fun restoreSnapshot(): Boolean {
+        val snapshot = snapshots.removeLastOrNull() ?: return false
+        pendingQuery = null
+        query = snapshot.query
+        lastQuery = snapshot.lastQuery
+        searched = snapshot.searched
+        resultPages.replace(snapshot.results, keepAsIs = true)
+        users = snapshot.users
+        topicArtists = snapshot.topicArtists
+        novelPages.replace(snapshot.novels, keepAsIs = true)
+        page = snapshot.page
+        nextUrl = snapshot.nextUrl
+        endReached = snapshot.endReached
+        error = snapshot.error
+        searchType = snapshot.searchType
+        borrowSession = snapshot.borrowSession
+        borrowTelemetry = snapshot.borrowTelemetry
+        usedBorrow = snapshot.usedBorrow
+        borrowPaginationEnded = snapshot.borrowPaginationEnded
+        borrowFallbackNotice = snapshot.borrowFallbackNotice
+        return true
+    }
+
+    fun clearSnapshots() {
+        snapshots.clear()
+    }
 }
 
 /**

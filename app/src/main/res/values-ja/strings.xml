@@ -26,6 +26,8 @@
     <string name="start_page">起動時のページ</string>
     <string name="setup_guide">初期設定ガイド</string>
     <string name="applies_next_launch">次回の起動時に適用</string>
+    <string name="search_back_to_home">戻るで検索ホームへ</string>
+    <string name="search_back_to_home_summary">検索結果を表示中に戻るを押すと、検索をクリアして検索ホームに戻ります。</string>
     <string name="turn_off_predictive_back">予測型戻るをオフにする</string>
     <string name="no_follow_finger_preview_when">プレビューのみ非表示。戻る操作は使えます</string>
     <string name="followed_artists">フォロー中</string>
