@@ -49,11 +49,25 @@ internal fun MuteActions(illust: Illust) {
     MuteActions(MuteEntry.work(illust.id, illust.title), illust.userId, illust.userName, illust.tags)
 }
 
+/** 多选编辑底栏用：直接弹出当前作品的屏蔽面板（作品 / 画师 / 标签）。 */
+@Composable
+internal fun MuteDialog(illust: Illust, onClosed: () -> Unit) {
+    val entries = remember(illust.id, illust.userId, illust.title, illust.userName, illust.tags) {
+        muteEntries(MuteEntry.work(illust.id, illust.title), illust.userId, illust.userName, illust.tags)
+    }
+    if (entries.isNotEmpty()) {
+        androidx.compose.runtime.key(illust.id) { MutePanel(entries, onClosed, renderInRootScaffold = true) }
+    }
+}
+
+private fun muteEntries(work: MuteEntry?, userId: Long, userName: String, names: List<String>): List<MuteEntry> =
+    (listOfNotNull(work, MuteEntry.user(userId, userName)) + names.mapNotNull(MuteEntry::tag)).distinctBy { it.key }
+
 /** 采样层内只放图标和文字。对话框由当前页面的 NexioUI 弹层宿主绘制。 */
 @Composable
 internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names: List<String>) {
     val entries = remember(work, userId, userName, names) {
-        (listOfNotNull(work, MuteEntry.user(userId, userName)) + names.mapNotNull(MuteEntry::tag)).distinctBy { it.key }
+        muteEntries(work, userId, userName, names)
     }
     if (entries.isEmpty()) return
     val active = entries.any(MuteStore::contains)
@@ -77,11 +91,11 @@ internal fun MuteActions(work: MuteEntry?, userId: Long, userName: String, names
             style = NexioTheme.textStyles.footnote1,
         )
     }
-    panel?.let { MutePanel(it) { panel = null } }
+    panel?.let { MutePanel(it, onClosed = { panel = null }) }
 }
 
 @Composable
-private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
+private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit, renderInRootScaffold: Boolean = false) {
     val initial = remember { entries.filter(MuteStore::contains).toSet() }
     var selected by remember { mutableStateOf(initial) }
     var showing by remember { mutableStateOf(true) }
@@ -93,7 +107,7 @@ private fun MutePanel(entries: List<MuteEntry>, onClosed: () -> Unit) {
     OverlayDialog(
         show = showing,
         title = muteText("本地屏蔽", "本機封鎖", "Local mutes", "端末のミュート"),
-        renderInRootScaffold = false,
+        renderInRootScaffold = renderInRootScaffold,
         // 二级页弹层：共用页面顶层采样源（DetailPageBackdrop 透出的那一份）；无页面采样层时保持实色。
         liquidGlassBackdrop = LocalOverlayDialogBackdrop.current,
         onDismissRequest = { showing = false },

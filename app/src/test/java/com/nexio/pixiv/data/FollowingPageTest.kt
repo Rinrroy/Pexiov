@@ -24,7 +24,7 @@ class FollowingPageTest {
     @Test
     fun buildsOwnAccountUrlsAndKeepsVisibilityAcrossPages() {
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/following?user_id=99&restrict=private&filter=for_android&offset=30",
+            "https://app-api.pixiv.net/v1/user/following?user_id=99&restrict=private&filter=for_ios&offset=30",
             PixivUrls.following(99L, FollowVisibility.PRIVATE, 30),
         )
         assertTrue(PixivUrls.following(99L, FollowVisibility.PUBLIC, 0).contains("restrict=public"))

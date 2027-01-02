@@ -15,11 +15,11 @@ internal object PixivUrls {
     private fun encode(query: String): String = URLEncoder.encode(query, "UTF-8")
 
     /**
-     * app-api 的 `filter`：`for_android` 会滤掉 R-18（Google Play 口径），`for_ios` 才带 R-18。
-     * 当前口径要看 R-18（开了「R-18 作品」或「R-18 限制」选了仅 R-18）时改用 for_ios，
-     * 否则保持 for_android；默认状态与原行为一致。
+     * app-api 的 `filter`：`for_ios` 会被服务端剃掉 R-18（iOS 商店口径），`for_android` 限制最少才带 R-18。
+     * 当前口径要看 R-18（开了「R-18 作品」或「R-18 限制」选了仅 R-18）时用 for_android，
+     * 否则用 for_ios，关掉 R-18 后服务端推荐里就不再夹带 R-18。
      */
-    private fun apiFilter(): String = if (ContentFilter.r18Wanted()) "for_ios" else "for_android"
+    private fun apiFilter(): String = if (ContentFilter.r18Wanted()) "for_android" else "for_ios"
 
     /**
      * 网页排行：date 为 YYYYMMDD，可翻历史。
@@ -52,7 +52,7 @@ internal object PixivUrls {
             ""
         }
         return "$APP_API_BASE/v1/illust/ranking?mode=${r18ApiMode(mode)}" +
-            "&filter=${apiFilter()}&offset=$offset$datePart"
+            "&filter=for_android&offset=$offset$datePart"
     }
 
     /** 校验 app-api R-18 榜响应里的 `next_url`：只认 app-api 的插画排行端点，防止把令牌带到别处。 */

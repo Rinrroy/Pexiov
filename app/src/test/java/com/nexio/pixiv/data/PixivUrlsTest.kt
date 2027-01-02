@@ -19,21 +19,21 @@ class PixivUrlsTest {
     }
 
     @Test
-    fun apiFilter_switches_to_for_ios_only_when_r18_is_wanted() {
-        assertEquals(
-            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
-            PixivUrls.recommended(),
-        )
-        AppSettings.r18Enabled = true
+    fun apiFilter_hides_r18_with_for_ios_and_uses_for_android_when_wanted() {
         assertEquals(
             "https://app-api.pixiv.net/v1/illust/recommended?filter=for_ios&include_ranking_illusts=false",
             PixivUrls.recommended(),
         )
+        AppSettings.r18Enabled = true
+        assertEquals(
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
+            PixivUrls.recommended(),
+        )
         AppSettings.r18Enabled = false
         AppSettings.r18Scope = R18Scope.SAFE_ONLY.id
-        assertTrue(PixivUrls.recommended().contains("filter=for_android"))
-        AppSettings.r18Scope = R18Scope.R18_ONLY.id
         assertTrue(PixivUrls.recommended().contains("filter=for_ios"))
+        AppSettings.r18Scope = R18Scope.R18_ONLY.id
+        assertTrue(PixivUrls.recommended().contains("filter=for_android"))
     }
 
     @Test
@@ -92,7 +92,7 @@ class PixivUrlsTest {
         val url = PixivUrls.appSearch("blue sky", 1, sort = 0, isPremium = false)
         assertEquals(
             "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky" +
-                "&filter=for_android&include_translated_tag_results=true" +
+                "&filter=for_ios&include_translated_tag_results=true" +
                 "&merge_plain_keyword_results=true&search_ai_type=0",
             url,
         )
@@ -250,31 +250,31 @@ class PixivUrlsTest {
     @Test
     fun fixed_endpoints_have_expected_shapes() {
         assertEquals(
-            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_ios&include_ranking_illusts=false",
             PixivUrls.recommended(),
         )
         // 翻页游标：只认 app-api 推荐端点，外部地址回落首屏
-        val cursor = "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&offset=30" +
+        val cursor = "https://app-api.pixiv.net/v1/illust/recommended?filter=for_ios&offset=30" +
             "&max_bookmark_id_for_recommend=123"
         assertEquals(cursor, PixivUrls.recommended(cursor))
         assertEquals(
-            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false",
+            "https://app-api.pixiv.net/v1/illust/recommended?filter=for_ios&include_ranking_illusts=false",
             PixivUrls.recommended("https://evil.example.com/v1/illust/recommended?x=1"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_ios",
             PixivUrls.bookmarks(42L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v2/illust/related?illust_id=99&filter=for_android",
+            "https://app-api.pixiv.net/v2/illust/related?illust_id=99&filter=for_ios",
             PixivUrls.related(99L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/trending-tags/illust?filter=for_android",
+            "https://app-api.pixiv.net/v1/trending-tags/illust?filter=for_ios",
             PixivUrls.trendingTags(),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/search/user?word=abc&filter=for_android",
+            "https://app-api.pixiv.net/v1/search/user?word=abc&filter=for_ios",
             PixivUrls.searchUsers("abc"),
         )
         assertEquals("https://www.pixiv.net/ajax/illust/123", PixivUrls.illustDetail(123L))
@@ -284,70 +284,70 @@ class PixivUrlsTest {
     @Test
     fun recommendAndNewUrls_keep_only_own_cursors() {
         assertEquals(
-            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false",
+            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_ios&include_ranking_label=false",
             PixivUrls.recommendedManga(),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false&offset=30",
+            "https://app-api.pixiv.net/v1/manga/recommended?filter=for_ios&include_ranking_label=false&offset=30",
             PixivUrls.recommendedManga(
-                "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false&offset=30",
+                "https://app-api.pixiv.net/v1/manga/recommended?filter=for_ios&include_ranking_label=false&offset=30",
             ),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/novel/recommended?filter=for_android&include_ranking_label=false" +
+            "https://app-api.pixiv.net/v1/novel/recommended?filter=for_ios&include_ranking_label=false" +
                 "&include_ranking_novels=false",
             PixivUrls.recommendedNovels("https://evil.example.com/v1/novel/recommended"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/recommended?filter=for_android",
+            "https://app-api.pixiv.net/v1/user/recommended?filter=for_ios",
             PixivUrls.recommendedUsers(),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/illust/new?content_type=manga&filter=for_android&max_illust_id=123",
+            "https://app-api.pixiv.net/v1/illust/new?content_type=manga&filter=for_ios&max_illust_id=123",
             PixivUrls.newIllusts("manga", 123L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/novel/new?filter=for_android&max_novel_id=456",
+            "https://app-api.pixiv.net/v1/novel/new?filter=for_ios&max_novel_id=456",
             PixivUrls.newNovels(456L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/novel/new?filter=for_android",
+            "https://app-api.pixiv.net/v1/novel/new?filter=for_ios",
             PixivUrls.newNovels(null),
         )
         // 好P友（MyPixiv 互关好友）新作：只认自家端点前缀
         assertEquals(
-            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android",
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_ios",
             PixivUrls.mypixivIllusts(),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android&offset=30",
-            PixivUrls.mypixivIllusts("https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android&offset=30"),
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_ios&offset=30",
+            PixivUrls.mypixivIllusts("https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_ios&offset=30"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android",
+            "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_ios",
             PixivUrls.mypixivIllusts("https://evil.example.com/v2/illust/mypixiv?offset=1"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android",
+            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_ios",
             PixivUrls.mypixivNovels(),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android&offset=30",
-            PixivUrls.mypixivNovels("https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android&offset=30"),
+            "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_ios&offset=30",
+            PixivUrls.mypixivNovels("https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_ios&offset=30"),
         )
         // 小说热度预览：标签走 exact_match_for_tags，关键词走 keyword
         assertEquals(
-            "https://app-api.pixiv.net/v1/search/popular-preview/novel?word=%E7%8C%AB&search_target=exact_match_for_tags&filter=for_android",
+            "https://app-api.pixiv.net/v1/search/popular-preview/novel?word=%E7%8C%AB&search_target=exact_match_for_tags&filter=for_ios",
             PixivUrls.popularPreviewNovel("#猫"),
         )
     }
 
     @Test
     fun related_accepts_only_same_endpoint_cursor() {
-        val first = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_android"
+        val first = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_ios"
         assertEquals(first, PixivUrls.related(123, null))
         assertEquals(first, PixivUrls.related(123, ""))
-        val cursor = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_android&offset=30"
+        val cursor = "https://app-api.pixiv.net/v2/illust/related?illust_id=123&filter=for_ios&offset=30"
         assertEquals(cursor, PixivUrls.related(123, cursor))
         // 域名或路径不对的 next_url 一律回落首屏，不拿它盲跳
         assertEquals(first, PixivUrls.related(123, "https://evil.example/v2/illust/related?illust_id=123"))
@@ -380,7 +380,7 @@ class PixivUrlsTest {
         assertTrue(popular.contains("word=%E7%8C%AB"))
         assertTrue(popular.contains("sort=popular_desc"))
         assertTrue(popular.contains("search_target=partial_match_for_tags"))
-        assertTrue(popular.contains("filter=for_android"))
+        assertTrue(popular.contains("filter=for_ios"))
         assertTrue(popular.contains("include_translated_tag_results=true"))
         assertTrue(popular.contains("merge_plain_keyword_results=true"))
         assertTrue(popular.contains("search_ai_type=0"))
@@ -517,35 +517,35 @@ class PixivUrlsTest {
             PixivUrls.appUserDetail(42L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=manga&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=manga&filter=for_ios",
             PixivUrls.userIllusts(42L, type = "manga"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android&offset=30",
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_ios&offset=30",
             PixivUrls.userIllusts(
                 42L,
                 type = "illust",
-                nextUrl = "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android&offset=30",
+                nextUrl = "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_ios&offset=30",
             ),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_ios",
             PixivUrls.userIllusts(42L, type = "illust", nextUrl = "https://evil.example/steal"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/illusts?user_id=42&type=illust&filter=for_ios",
             PixivUrls.userIllusts(42L, type = "illust", nextUrl = "https://app-api.pixiv.net/v1/user/illusts-other?x=1"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/illust-series?user_id=42&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/illust-series?user_id=42&filter=for_ios",
             PixivUrls.userMangaSeries(42L, nextUrl = "https://evil.example/x"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/novel-series?user_id=42&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/novel-series?user_id=42&filter=for_ios",
             PixivUrls.userNovelSeries(42L, nextUrl = "https://evil.example/x"),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=42&restrict=public&filter=for_ios",
             PixivUrls.userBookmarksIllust(42L),
         )
         assertEquals(
@@ -557,15 +557,15 @@ class PixivUrlsTest {
             PixivUrls.userRequestPlans(42L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/following?user_id=42&restrict=public&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/following?user_id=42&restrict=public&filter=for_ios",
             PixivUrls.userFollowing(42L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/mypixiv?user_id=42&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/mypixiv?user_id=42&filter=for_ios",
             PixivUrls.userMypixiv(42L),
         )
         assertEquals(
-            "https://app-api.pixiv.net/v1/user/related?seed_user_id=42&filter=for_android",
+            "https://app-api.pixiv.net/v1/user/related?seed_user_id=42&filter=for_ios",
             PixivUrls.userRelated(42L),
         )
         assertEquals("https://www.pixiv.net/ajax/user/7?full=1&lang=ja", PixivUrls.userInfo(7L, "ja"))

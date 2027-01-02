@@ -1226,8 +1226,9 @@ private fun NexioPixivAppContent(
                                 { activeEditBar?.visible == true },
                             )
                             val editBarUp = activeEditBar?.visible == true
-                            // 编辑底栏升起、排行选日期/筛选弹层、退出登录确认弹窗打开时，主页底栏都走同一套 560ms/260ms dock 让位
-                            val homeDockTarget = editBarUp || rankingControls.dateOpen || confirmLogout
+                            val editOverlayOpen = activeEditBar?.overlayOpen == true
+                            // 编辑底栏升起、编辑态弹窗、排行选日期/筛选弹层、退出登录确认弹窗打开时，主页底栏都走同一套 560ms/260ms dock 让位
+                            val homeDockTarget = editBarUp || editOverlayOpen || rankingControls.dateOpen || confirmLogout
                             val homeDockTransition = updateTransition(homeDockTarget, label = "homeDock")
                             val homeDockProgress by homeDockTransition.animateFloat(
                                 transitionSpec = {
