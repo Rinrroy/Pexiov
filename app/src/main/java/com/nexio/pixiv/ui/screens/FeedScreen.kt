@@ -72,6 +72,7 @@ import com.nexio.pixiv.data.SeriesStore
 import com.nexio.pixiv.data.SeriesSync
 import com.nexio.pixiv.data.WatchSeries
 import com.nexio.pixiv.data.WorkKind
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.FeedViewModel
 import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.components.AuthorIdentity
@@ -645,13 +646,17 @@ private fun feedItems(
             if (failure == 0) {
                 emit.item(key = "retry-first", fullSpan = true) { FeedRetry(viewModel::retry) }
             }
+            val followWorks = entries.map { it.work }
             emit.items(entries, key = { it.work.id }) { entry ->
                 val work = entry.work
                 if (columns <= 1) {
                     FeedCard(
                         entry = entry,
                         favorites = favorites,
-                        onOpenDetail = onOpenDetail,
+                        onOpenDetail = { picked ->
+                            DetailBrowse.setList(followWorks)
+                            onOpenDetail(picked)
+                        },
                         onOpenUser = onOpenUser,
                         selectionMode = selection.editing,
                         selected = work.id in selection.selectedIds,
@@ -664,7 +669,12 @@ private fun feedItems(
                         illust = work,
                         gridState = gridState,
                         favorites = favorites,
-                        onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                        onClick = {
+                            selection.onTap(work) {
+                                DetailBrowse.setList(followWorks)
+                                onOpenDetail(work)
+                            }
+                        },
                         selectionMode = selection.editing,
                         selected = work.id in selection.selectedIds,
                         onLongClick = { selection.onLongPress(work) },
@@ -735,7 +745,12 @@ private fun feedItems(
                         IllustCard(
                             illust = work,
                             favorites = favorites,
-                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            onClick = {
+                                selection.onTap(work) {
+                                    DetailBrowse.setList(mypixivWorks)
+                                    onOpenDetail(work)
+                                }
+                            },
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },
@@ -746,7 +761,12 @@ private fun feedItems(
                             illust = work,
                             gridState = gridState,
                             favorites = favorites,
-                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            onClick = {
+                                selection.onTap(work) {
+                                    DetailBrowse.setList(mypixivWorks)
+                                    onOpenDetail(work)
+                                }
+                            },
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },
@@ -777,7 +797,12 @@ private fun feedItems(
                         IllustCard(
                             illust = work,
                             favorites = favorites,
-                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            onClick = {
+                                selection.onTap(work) {
+                                    DetailBrowse.setList(newWorks)
+                                    onOpenDetail(work)
+                                }
+                            },
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },
@@ -788,7 +813,12 @@ private fun feedItems(
                             illust = work,
                             gridState = gridState,
                             favorites = favorites,
-                            onClick = { selection.onTap(work) { onOpenDetail(work) } },
+                            onClick = {
+                                selection.onTap(work) {
+                                    DetailBrowse.setList(newWorks)
+                                    onOpenDetail(work)
+                                }
+                            },
                             selectionMode = selection.editing,
                             selected = work.id in selection.selectedIds,
                             onLongClick = { selection.onLongPress(work) },

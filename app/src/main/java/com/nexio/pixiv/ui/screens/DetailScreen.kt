@@ -124,6 +124,7 @@ import com.nexio.pixiv.data.PixivRepository
 import com.nexio.pixiv.data.SeriesApi
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.SeriesStore
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.DetailViewModel
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.AuthorRow
@@ -150,6 +151,7 @@ import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.morph.DetailRestoreFullStage
+import com.nexio.pixiv.ui.morph.LocalDetailMorphRetarget
 import com.nexio.pixiv.ui.morph.LocalDetailRestoreStage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -217,12 +219,45 @@ fun DetailScreen(
     onOpenUser: (Long) -> Unit = {},
     onOpenTag: (String) -> Unit = {},
     onOpenSearch: () -> Unit = {},
-    onOpenComments: () -> Unit = {},
+    onOpenComments: (Long, String) -> Unit = { _, _ -> },
     onOpenLogin: () -> Unit = {},
     onOpenAi: () -> Unit = {},
     recordHistory: Boolean = true,
 ) {
     val viewerHost = remember { ViewerOverlayState() }
+    // 打开详情时把来源列表冻结下来：左右滑就是在这个列表里换作品，像翻页一样整页跟随手指滑动。
+    val browse = remember { DetailBrowse.source }
+    val startIndex = remember(browse, illust.id) { browse.indexOfFirst { it.id == illust.id } }
+    val browseMode = startIndex >= 0 && browse.size > 1
+    val pagerState = rememberPagerState(
+        initialPage = if (startIndex >= 0) startIndex else 0,
+        pageCount = { if (browseMode) browse.size else 1 },
+    )
+    // 一镜到底打开的详情：滑到别的作品后，返回不再缩回打开时那张卡片（改整页向右滑出）。
+    // 用 targetPage 提前通知：手滑很快、还没停稳就按返回时，返回目标也已经切过去，不会缩回旧卡片。
+    val morphRetarget = LocalDetailMorphRetarget.current
+    if (browseMode && morphRetarget != null) {
+        LaunchedEffect(pagerState, morphRetarget) {
+            snapshotFlow {
+                Triple(pagerState.currentPage, pagerState.targetPage, pagerState.settledPage)
+            }.collect { (current, target, settled) ->
+                val page = when {
+                    target in browse.indices -> target
+                    settled in browse.indices -> settled
+                    else -> current
+                }
+                browse.getOrNull(page)?.let(morphRetarget)
+            }
+        }
+    }
+    // 点顶栏返回按钮时再同步确认一次目标页，避免返回前最后一帧的竞态。
+    val retargetBeforeBack: () -> Unit = {
+        if (morphRetarget != null) {
+            val page = pagerState.targetPage.takeIf { it in browse.indices } ?: pagerState.currentPage
+            browse.getOrNull(page)?.let(morphRetarget)
+        }
+        onBack()
+    }
     Box(modifier = modifier.fillMaxSize()) {
         // 二级页在主屏 Scaffold 外，下载弹窗必须挂到这个全屏宿主。
         // detailCovered 只在绘制 lambda 里读取（不进组合），看图器落定时不会重组详情页。
@@ -234,22 +269,53 @@ fun DetailScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             popupHost = { NexioPopupHost() },
         ) {
-            DetailContent(
-                illust = illust,
-                isReady = isReady,
-                favorites = favorites,
-                onBack = onBack,
-                viewerHost = viewerHost,
-                onOpenSeries = onOpenSeries,
-                onOpenDownloads = onOpenDownloads,
-                onOpenDetail = onOpenDetail,
-                onOpenUser = onOpenUser,
-                onOpenTag = onOpenTag,
-                onOpenSearch = onOpenSearch,
-                onOpenComments = onOpenComments,
-                onOpenLogin = onOpenLogin,
-                recordHistory = recordHistory,
-            )
+            if (!browseMode) {
+                DetailContent(
+                    illust = illust,
+                    isReady = isReady,
+                    favorites = favorites,
+                    onBack = retargetBeforeBack,
+                    viewerHost = viewerHost,
+                    onOpenSeries = onOpenSeries,
+                    onOpenDownloads = onOpenDownloads,
+                    onOpenDetail = onOpenDetail,
+                    onOpenUser = onOpenUser,
+                    onOpenTag = onOpenTag,
+                    onOpenSearch = onOpenSearch,
+                    onOpenComments = onOpenComments,
+                    onOpenLogin = onOpenLogin,
+                    recordHistory = recordHistory,
+                )
+            } else {
+                // 每页是一张完整详情。主图分 P 的内层 HorizontalPager 会先吃掉横向手势（含边缘回弹），
+                // 所以多 P 在图上滑仍然只翻页；在页面其它区域滑才是切换上一个/下一个作品。
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    val work = browse[page]
+                    key(work.id) {
+                        DetailContent(
+                            illust = work,
+                            // 只有滑到/停到这一页才开始计数、写历史、加载评论区（预载的邻页先不触发）。
+                            isReady = { isReady() && pagerState.currentPage == page },
+                            favorites = favorites,
+                            onBack = retargetBeforeBack,
+                            viewerHost = viewerHost,
+                            onOpenSeries = onOpenSeries,
+                            onOpenDownloads = onOpenDownloads,
+                            onOpenDetail = onOpenDetail,
+                            onOpenUser = onOpenUser,
+                            onOpenTag = onOpenTag,
+                            onOpenSearch = onOpenSearch,
+                            onOpenComments = onOpenComments,
+                            onOpenLogin = onOpenLogin,
+                            recordHistory = recordHistory,
+                        )
+                    }
+                }
+            }
         }
         // 看图器压在详情页整页之上（含顶栏 / 底栏 / 弹层）；再压 AI 设置页时自然被上层盖住。
         ViewerOverlayHost(state = viewerHost, onOpenAi = onOpenAi)
@@ -276,7 +342,7 @@ private fun DetailContent(
     onOpenUser: (Long) -> Unit,
     onOpenTag: (String) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenComments: () -> Unit,
+    onOpenComments: (Long, String) -> Unit,
     onOpenLogin: () -> Unit,
     recordHistory: Boolean,
 ) {
@@ -559,7 +625,7 @@ private fun DetailContent(
                     ArtworkDiscussion(
                         state = inlineComments,
                         composer = commentComposer,
-                        onOpenAll = onOpenComments,
+                        onOpenAll = { onOpenComments(detail.id, detail.title) },
                         onOpenUser = onOpenUser,
                         collapsible = AppSettings.detailCommentsCollapsed,
                         commentTotal = maxOf(
@@ -599,7 +665,10 @@ private fun DetailContent(
                                 gridState = gridState,
                                 showRank = false,
                                 favorites = favorites,
-                                onClick = { onOpenDetail(item) },
+                                onClick = {
+                                    DetailBrowse.setList(related)
+                                    onOpenDetail(item)
+                                },
                             )
                         } else {
                             RestoringIllustPlaceholder(item)
@@ -836,7 +905,10 @@ private fun DetailAuthorSection(
             MoreFromArtist(
                 works = works,
                 onOpenArtist = { onOpenUser(detail.userId) },
-                onOpenDetail = onOpenDetail,
+                onOpenDetail = { work ->
+                    DetailBrowse.setList(works)
+                    onOpenDetail(work)
+                },
                 modifier = Modifier.bleedArtwork(DetailHorizontalPadding),
             )
         }

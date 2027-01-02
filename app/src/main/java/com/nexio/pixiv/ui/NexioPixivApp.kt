@@ -983,8 +983,8 @@ private fun NexioPixivAppContent(
                         onOpenDetail = { push(Page.Detail(it)) },
                         onOpenUser = { push(Page.User(it)) },
                         onOpenSearch = { openSearch() },
-                        onOpenComments = {
-                            push(Page.Comments(id = detailPage.illust.id, novel = false, title = detailPage.illust.title))
+                        onOpenComments = { id, title ->
+                            push(Page.Comments(id = id, novel = false, title = title))
                         },
                         onOpenLogin = { push(Page.Login) },
                         // 点击详情页标签后直接打开对应的搜索结果
