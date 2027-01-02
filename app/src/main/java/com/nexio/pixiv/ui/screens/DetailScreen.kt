@@ -151,6 +151,7 @@ import com.nexio.pixiv.ui.components.rememberTranslatedText
 import com.nexio.pixiv.ui.components.scrollEdge
 import com.nexio.pixiv.ui.components.smoothScrollToTop
 import com.nexio.pixiv.ui.morph.DetailRestoreFullStage
+import com.nexio.pixiv.ui.morph.LocalDetailMorphRetarget
 import com.nexio.pixiv.ui.morph.LocalDetailRestoreStage
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -232,6 +233,31 @@ fun DetailScreen(
         initialPage = if (startIndex >= 0) startIndex else 0,
         pageCount = { if (browseMode) browse.size else 1 },
     )
+    // 一镜到底打开的详情：滑到别的作品后，返回不再缩回打开时那张卡片（改整页向右滑出）。
+    // 用 targetPage 提前通知：手滑很快、还没停稳就按返回时，返回目标也已经切过去，不会缩回旧卡片。
+    val morphRetarget = LocalDetailMorphRetarget.current
+    if (browseMode && morphRetarget != null) {
+        LaunchedEffect(pagerState, morphRetarget) {
+            snapshotFlow {
+                Triple(pagerState.currentPage, pagerState.targetPage, pagerState.settledPage)
+            }.collect { (current, target, settled) ->
+                val page = when {
+                    target in browse.indices -> target
+                    settled in browse.indices -> settled
+                    else -> current
+                }
+                browse.getOrNull(page)?.let(morphRetarget)
+            }
+        }
+    }
+    // 点顶栏返回按钮时再同步确认一次目标页，避免返回前最后一帧的竞态。
+    val retargetBeforeBack: () -> Unit = {
+        if (morphRetarget != null) {
+            val page = pagerState.targetPage.takeIf { it in browse.indices } ?: pagerState.currentPage
+            browse.getOrNull(page)?.let(morphRetarget)
+        }
+        onBack()
+    }
     Box(modifier = modifier.fillMaxSize()) {
         // 二级页在主屏 Scaffold 外，下载弹窗必须挂到这个全屏宿主。
         // detailCovered 只在绘制 lambda 里读取（不进组合），看图器落定时不会重组详情页。
@@ -248,7 +274,7 @@ fun DetailScreen(
                     illust = illust,
                     isReady = isReady,
                     favorites = favorites,
-                    onBack = onBack,
+                    onBack = retargetBeforeBack,
                     viewerHost = viewerHost,
                     onOpenSeries = onOpenSeries,
                     onOpenDownloads = onOpenDownloads,
@@ -275,7 +301,7 @@ fun DetailScreen(
                             // 只有滑到/停到这一页才开始计数、写历史、加载评论区（预载的邻页先不触发）。
                             isReady = { isReady() && pagerState.currentPage == page },
                             favorites = favorites,
-                            onBack = onBack,
+                            onBack = retargetBeforeBack,
                             viewerHost = viewerHost,
                             onOpenSeries = onOpenSeries,
                             onOpenDownloads = onOpenDownloads,

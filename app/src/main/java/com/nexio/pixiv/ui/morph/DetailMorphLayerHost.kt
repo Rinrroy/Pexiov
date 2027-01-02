@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,6 +63,7 @@ import com.haooz.softglass.backdrop.backdrops.rememberLayerBackdrop
 import com.haooz.softglass.melt.GlassMeltGroup
 import com.haooz.softglass.shape.ContinuousRoundedRectangle
 import com.nexio.pixiv.data.AppSettings
+import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.Page
 import com.nexio.pixiv.ui.RetainedViewModelStores
 import com.nexio.pixiv.ui.ScopedViewModelStoreProvider
@@ -91,6 +93,9 @@ private const val MorphBackdropDimLightMax = 0.12f
  * 避免 `premeasure` 在单帧内同步子组合 8 张完整 `IllustTile` 导致 80~120ms 尖峰。
  */
 internal val LocalDetailRestoreStage = staticCompositionLocalOf<State<Int>?> { null }
+
+/** 形变详情页里左右滑换了作品时，通知宿主调整返回目标（不再缩回打开时那张卡片）。 */
+internal val LocalDetailMorphRetarget = staticCompositionLocalOf<((Illust) -> Unit)?> { null }
 internal const val DetailRestoreFullStage = 4
 /** 详情叠层退到下层时的默认高斯模糊半径（对齐 MorphOverlayPage 默认 12dp）。 */
 private val OverlayBackdropBlurDp = 12.dp
@@ -123,7 +128,7 @@ internal enum class MorphSlotRole {
 internal class DetailMorphEntry(
     val id: Long,
     val stateKey: String,
-    val sourceIds: Set<Any>,
+    sourceIds: Set<Any>,
     val page: Page.Detail,
     source: MorphSource,
 ) {
@@ -131,7 +136,12 @@ internal class DetailMorphEntry(
      * 仅保留源卡片几何信息，剥离 [MorphSource.snapshot] 引用：
      * 快照只由下方可变字段 [snapshot] 单独持有，埋层置空时即可立即释放底层的 `ImageReader` 显存缓冲。
      */
-    val source: MorphSource = source.copy(snapshot = null)
+    val originalSource: MorphSource = source.copy(snapshot = null)
+    val originalSourceIds: Set<Any> = sourceIds
+
+    /** 当前返回目标：正常是打开时那张卡片；左右滑换了作品后改成全屏（返回变淡出，不缩回旧卡片）。 */
+    var source: MorphSource by mutableStateOf(originalSource)
+    var sourceIds: Set<Any> by mutableStateOf(sourceIds)
 
     /** 源卡片的单卡快照；埋入深层时释放以回收 `ImageReader` 显存缓冲。 */
     var snapshot by mutableStateOf<TransitionLayerSnapshot?>(source.snapshot)
@@ -1048,6 +1058,25 @@ private fun DetailMorphSessionOverlay(
     }
 
     val windowSize = LocalWindowInfo.current.containerSize
+    // 左右滑到别的作品后再返回：没有那张卡片的形变源，改成整屏目标（淡出返回），避免缩回原来那张卡。
+    val retarget: (Illust) -> Unit = remember(entry.id, windowSize) {
+        { work ->
+            if (!entry.exiting) {
+                if (work.id == entry.page.illust.id) {
+                    entry.source = entry.originalSource
+                    entry.sourceIds = entry.originalSourceIds
+                } else {
+                    // 目标矩形放在屏幕右侧外：退场变成与页面栈返回一致的「整页向右滑出」，
+                    // 不再缩回打开时那张卡片，也不是没有动画地凭空消失。
+                    val width = windowSize.width.toFloat()
+                    val height = windowSize.height.toFloat()
+                    entry.source = MorphSource(Rect(width, 0f, width * 2f, height), 0f, host.layerKey, false, null)
+                    entry.sourceIds = emptySet()
+                    entry.snapshot = null
+                }
+            }
+        }
+    }
     var freezeTimedOut by remember(entry.id) { mutableStateOf(false) }
     LaunchedEffect(entry.id) {
         if (startOpen) return@LaunchedEffect
@@ -1098,6 +1127,8 @@ private fun DetailMorphSessionOverlay(
         },
         predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
         sourceIds = entry.sourceIds,
+        // 返回目标直接从 entry.source 读：左右滑换作品后立刻生效，不必等重组才更新几何。
+        sourceBounds = { entry.source.rect },
     )
     // 只把「打开动画是否落定」这个布尔值暴露给详情页，进度每帧变化不会唤醒或重组内容。
     val settled = remember(transition) {
@@ -1153,6 +1184,7 @@ private fun DetailMorphSessionOverlay(
                 LocalDetailMorphLayerKey provides host.layerKey,
                 LocalInDetailOverlay provides true,
                 LocalDetailMorphActive provides localMorphActive,
+                LocalDetailMorphRetarget provides retarget,
                 LocalPageVisible provides (layerPageVisible && !covered.value),
                 LocalGlassInTransit provides true,
             ) {
