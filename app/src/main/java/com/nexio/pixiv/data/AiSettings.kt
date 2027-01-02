@@ -50,7 +50,7 @@ object AiSettings {
     val TARGET_LANGS: List<String> = listOf(TARGET_FOLLOW_SYSTEM, "简体中文", "繁體中文", "English", "日本語")
 
     /** 当前生效的目标语言：选「跟随系统」时按应用当前语言（系统或用户设置）落到具体语言名。 */
-    val resolvedTargetLang: String get() = if (localModel != null) "简体中文" else resolveTargetLang(targetLang)
+    val resolvedTargetLang: String get() = resolveTargetLang(targetLang)
 
     /** 把存储的目标语言值解析成具体语言名；未知语言按系统语言回落。 */
     fun resolveTargetLang(stored: String, locale: java.util.Locale = I18n.locale): String {
@@ -66,29 +66,7 @@ object AiSettings {
     private lateinit var prefs: SharedPreferences
     internal var profile by mutableStateOf(defaultEngineProfile())
         private set
-    internal var localModels: List<LocalModel> by mutableStateOf(emptyList())
-        private set
-    internal var localModel: LocalModel? by mutableStateOf(null)
-        private set
-
-    internal fun refreshModels(context: Context) {
-        localModels = LocalTranslation.installed(context)
-    }
-
-    internal fun preferredLocal(): LocalModel? {
-        val previous = prefs.getString(PrefsKeys.AI_LAST_LOCAL_MODEL, null)
-        return localModels.find { it.id == previous } ?: localModels.firstOrNull()
-    }
-
-    internal fun selectLocal(model: LocalModel?) {
-        localModel = model
-        prefs.edit {
-            putString(PrefsKeys.AI_LOCAL_MODEL, model?.id.orEmpty())
-            if (model != null) putString(PrefsKeys.AI_LAST_LOCAL_MODEL, model.id)
-        }
-    }
-
-    val engineLabel: String get() = localModel?.label ?: profile.providerLabel
+    val engineLabel: String get() = profile.providerLabel
     val model: String get() = profile.model
 
     var enabled by mutableStateOf(false)
@@ -102,7 +80,7 @@ object AiSettings {
     var rules by mutableStateOf("")
         private set
 
-    val activeRules: String get() = localModel?.let { "offline-v1:${it.id}" } ?: if (rulesEnabled) rules else ""
+    val activeRules: String get() = if (rulesEnabled) rules else ""
 
     fun saveRules(enabled: Boolean, text: String) {
         val normalized = TranslationRules.normalize(text)
@@ -117,9 +95,6 @@ object AiSettings {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PrefsKeys.FILE_SETTINGS, Context.MODE_PRIVATE)
-        localModels = LocalTranslation.installed(context)
-        val selected = prefs.getString(PrefsKeys.AI_LOCAL_MODEL, null)
-        if (selected == null) selectLocal(localModels.firstOrNull()) else localModel = localModels.find { it.id == selected }
         enabled = prefs.getBoolean(PrefsKeys.AI_ENABLED, false)
         profile = loadProfile()
         targetLang = prefs.getString(PrefsKeys.AI_TARGET, "简体中文").orEmpty().ifBlank { "简体中文" }
@@ -186,11 +161,9 @@ object AiSettings {
         return legacy ?: defaultEngineProfile()
     }
 
-    internal fun snapshot(): TranslationEngine = localModel?.let {
-        TranslationEngine("", "", it.label, noThinking = true, ollama = false, local = it)
-    } ?: profile.engine(noThinking)
+    internal fun snapshot(): TranslationEngine = profile.engine(noThinking)
 
-    fun isReady(): Boolean = localModel != null || (enabled && snapshot().ready)
+    fun isReady(): Boolean = enabled && snapshot().ready
 
     internal fun update(draft: EngineProfile, enabled: Boolean, targetLang: String, noThinking: Boolean) {
         val preset = AiProviders.byId(draft.providerId)

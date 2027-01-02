@@ -17,7 +17,6 @@ internal class TranslationEngine(
     val ollama: Boolean,
     /** 自定义服务商可能是无需密钥的免费/自建端点：允许空密钥，不带 Authorization 头。 */
     val keyOptional: Boolean = false,
-    val local: LocalModel? = null,
 ) {
     private val url = endpoint.trim().toHttpUrlOrNull()?.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.fragment == null
@@ -40,10 +39,8 @@ internal class TranslationEngine(
     val modelsUrl = path(if (ollama) "/tags" else "/models")
     val deepSeek = !ollama && url?.host == "api.deepseek.com"
     val ready: Boolean get() =
-        local != null || (
-            chatUrl.isNotEmpty() && model.isNotBlank() && (ollama || keyOptional || key.isNotBlank()) &&
-                key.all { it.code in 32..126 }
-            )
+        chatUrl.isNotEmpty() && model.isNotBlank() && (ollama || keyOptional || key.isNotBlank()) &&
+            key.all { it.code in 32..126 }
 
     fun request(listModels: Boolean = false): Request.Builder {
         require(url != null) { t(R.string.invalid_url) }

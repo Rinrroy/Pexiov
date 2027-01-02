@@ -60,8 +60,7 @@ internal fun MangaToolbar(
             .background(Color.Black.copy(alpha = .8f), ContinuousRoundedRectangle(18.dp))
             .padding(start = 12.dp, end = 12.dp, top = 10.dp),
     ) {
-        val engine = AiSettings.localModel?.let { " · ${it.label}" }.orEmpty()
-        Text("${current + 1}/${progress.lines.size}$engine   ·   $status", color = Color.White, fontSize = 13.sp)
+        Text("${current + 1}/${progress.lines.size}   ·   $status", color = Color.White, fontSize = 13.sp)
         if (!saved) Text(t(R.string.couldnt_save_progress_may_need), color = Color.LightGray, fontSize = 12.sp)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),

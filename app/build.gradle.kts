@@ -52,11 +52,6 @@ val hasSharedKey = sharedKeystore.isFile && !sharedPass.isNullOrBlank()
 
 android {
     namespace = "com.nexio.pixiv"
-    ndkVersion = "28.2.13676358"
-    externalNativeBuild.cmake {
-        version = "3.22.1"
-        path = file("src/main/cpp/CMakeLists.txt")
-    }
     // Compose 1.13 / Material3 1.5 / SoftGlass 的 AAR 元数据要求 compileSdk >= 37.1
     compileSdk {
         version =
@@ -67,12 +62,6 @@ android {
 
     defaultConfig {
         applicationId = "com.nexio.pixiv"
-        externalNativeBuild.cmake {
-            abiFilters += "arm64-v8a"
-            targets += "offline_mt"
-            arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
-            providers.gradleProperty("llamaArchive").orNull?.let { arguments += "-DLLAMA_ARCHIVE=$it" }
-        }
         minSdk = 33
         targetSdk = 37
         versionCode = 318
@@ -173,7 +162,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.cronet.embedded)
     implementation(libs.gson)
-    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
     implementation(libs.coil.compose)
     implementation(libs.compottie)
     implementation(libs.androidx.palette)

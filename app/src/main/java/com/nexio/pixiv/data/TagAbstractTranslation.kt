@@ -28,7 +28,7 @@ internal object TagAbstractTranslation {
 
     fun cached(context: Context, text: String, language: String): String? {
         if (text.isBlank()) return null
-        val key = key(text, AiSettings.localModel?.let { "offline-v1:${it.id}:$language" } ?: language)
+        val key = key(text, language)
         memory[key]?.let { return it }
         val stored = runCatching { prefs(context).getString(key, null) }.getOrNull()
         if (!stored.isNullOrBlank()) memory[key] = stored
@@ -46,7 +46,7 @@ internal object TagAbstractTranslation {
         official?.trim()?.takeIf { it.isNotEmpty() && it != text }?.let { return it }
         cached(context, text, language)?.let { return it }
         val result = TextTranslate.translate(text, language) ?: return null
-        val key = key(text, AiSettings.localModel?.let { "offline-v1:${it.id}:$language" } ?: language)
+        val key = key(text, language)
         memory[key] = result
         runCatching {
             val prefs = prefs(context)
