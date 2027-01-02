@@ -62,12 +62,10 @@ class RankingViewModel internal constructor(
     private val novelRanking: suspend (NovelRankingMode, Int, String?) -> NovelRankingPage,
     scope: CoroutineScope?,
     private val imageRanking: suspend (RankingMode, String?, Boolean) -> RankingPage = { mode, date, manga ->
-        if (mode.r18) RankingPage(repository.rankingR18(mode, date = date)) else repository.rankingPage(mode, date = date, manga = manga)
+        if (mode.r18) repository.rankingR18Page(mode, date = date) else repository.rankingPage(mode, date = date, manga = manga)
     },
-    /** R-18 榜（app-api，30 条/页）续页。 */
-    private val r18RankingPage: suspend (RankingMode, Int, String?) -> List<Illust> = { mode, page, date ->
-        repository.rankingR18(mode, page = page, date = date)
-    },
+    /** R-18 榜（app-api）按上一页 `next_url` 续页。 */
+    private val r18RankingNext: suspend (String) -> RankingPage = { url -> repository.rankingR18NextPage(url) },
 ) : ViewModel() {
     constructor() : this(PixivRepository())
 
@@ -108,7 +106,7 @@ class RankingViewModel internal constructor(
         private set
     var imageMoreFailed by mutableStateOf(false)
         private set
-    private var imagePage = 1
+    private var imageNextUrl: String? = null
     private var imageGeneration = 0
     private var imageMoreJob: Job? = null
 
@@ -387,8 +385,8 @@ class RankingViewModel internal constructor(
                     if (date == null || page.nextDate == null) latestDate = fetchedDate
                 }
                 items = page.items
-                imagePage = 1
-                imageHasMore = mode.r18 && page.items.size >= R18_RANKING_PAGE_SIZE
+                imageNextUrl = page.nextUrl
+                imageHasMore = mode.r18 && page.nextUrl != null
                 loadedOnce = true
             }.onFailure { error = ErrorText.of(it) }
             if (generation == imageGeneration) isLoading = false
@@ -398,7 +396,7 @@ class RankingViewModel internal constructor(
     private fun resetImagePaging() {
         imageGeneration++
         imageMoreJob?.cancel()
-        imagePage = 1
+        imageNextUrl = null
         imageHasMore = false
         imageLoadingMore = false
         imageMoreFailed = false
@@ -413,21 +411,22 @@ class RankingViewModel internal constructor(
         if (kind == RankingKind.NOVEL || !mode.r18 || !imageHasMore) return
         if (isLoading || imageLoadingMore || imageMoreJob?.isActive == true) return
         val generation = imageGeneration
-        val nextPage = imagePage + 1
+        val nextUrl = imageNextUrl ?: return
         imageMoreFailed = false
         imageLoadingMore = true
         imageMoreJob = requests.launch {
-            val result = runCatching { r18RankingPage(mode, nextPage, date) }
+            val result = runCatching { r18RankingNext(nextUrl) }
             if (!isActive || generation != imageGeneration) return@launch
-            result.onSuccess { page ->
+            result.onSuccess { next ->
+                val page = next.items
                 val seen = items.mapTo(HashSet(items.size)) { it.id }
                 val base = items.size
                 val fresh = page.filter { seen.add(it.id) }.mapIndexed { index, item ->
                     if (item.rank == base + index + 1) item else item.copy(rank = base + index + 1)
                 }
                 if (fresh.isNotEmpty()) items = items + fresh
-                imagePage = nextPage
-                imageHasMore = page.size >= R18_RANKING_PAGE_SIZE
+                imageNextUrl = next.nextUrl
+                imageHasMore = next.nextUrl != null && next.nextUrl != nextUrl
             }.onFailure { imageMoreFailed = true }
             imageLoadingMore = false
         }
@@ -526,6 +525,3 @@ class RankingViewModel internal constructor(
     private fun List<com.nexio.pixiv.data.PixShaftWork>.toIllusts(base: Int): List<Illust> =
         mapIndexed { index, work -> work.toIllust(work.rank ?: (base + index + 1)) }
 }
-
-/** app-api R-18 排行每页条数（不足一页即到底）。 */
-private const val R18_RANKING_PAGE_SIZE = 30
