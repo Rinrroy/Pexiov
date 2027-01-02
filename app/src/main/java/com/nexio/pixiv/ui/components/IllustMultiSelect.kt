@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -55,7 +54,9 @@ import com.nexio.pixiv.data.I18n
 import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.ui.PexiovIcons
+import com.nexio.pixiv.ui.screens.MuteDialog
 import com.nexio.pixiv.ui.screens.homePadding
+import com.nexio.pixiv.ui.screens.muteText
 
 /*
  * 列表多选编辑态（星标 / 排行 / 推荐 / 动态 / 搜索 / 作者主页共用）：
@@ -118,11 +119,27 @@ class IllustMultiSelectState {
 @Composable
 fun rememberIllustMultiSelectState(): IllustMultiSelectState = remember { IllustMultiSelectState() }
 
+/** 多选编辑点「屏蔽」时选中的那一张作品；弹窗关闭后清空。 */
+@Stable
+class IllustEditMuteState {
+    var target by mutableStateOf<Illust?>(null)
+        private set
+
+    fun open(work: Illust) {
+        target = work
+    }
+
+    fun close() {
+        target = null
+    }
+}
+
 /** 多选编辑底栏的动作集：动作展示列表 + 点击分发（保持最新选中集闭包）。 */
-@Immutable
+@Stable
 class IllustEditActionSet(
     val actions: List<EditBarAction>,
     val onAction: (Int) -> Unit,
+    val muteState: IllustEditMuteState,
 )
 
 /**
@@ -140,10 +157,17 @@ fun rememberIllustEditActionSet(
 ): IllustEditActionSet {
     val context = LocalContext.current
     val enabled = selectedWorks.isNotEmpty()
-    val actions = remember(enabled, favorites) {
+    val single = selectedWorks.size == 1
+    val muteState = remember { IllustEditMuteState() }
+    val actions = remember(enabled, single, favorites) {
         listOf(
             EditBarAction(t(R.string.like), PexiovIcons.Heart, enabled && favorites != null),
             EditBarAction(t(R.string.download), PexiovIcons.Downloads, enabled),
+            EditBarAction(
+                muteText("屏蔽", "封鎖", "Mute", "ミュート"),
+                PexiovIcons.Mutes,
+                single,
+            ),
         )
     }
     // 点击分发器每次用最新闭包：EditBarHost.onAction 是普通 var，绝不能缓存进入编辑那一刻的旧选中集
@@ -179,11 +203,22 @@ fun rememberIllustEditActionSet(
                 when (index) {
                     0 -> favorite(works, latestFavorites)
                     1 -> download(works)
+                    2 -> works.singleOrNull()?.let { work ->
+                        muteState.open(work)
+                        latestOnFavorited()
+                    }
                 }
             }
         }
     }
-    return remember(actions, onAction) { IllustEditActionSet(actions, onAction) }
+    return remember(actions, onAction, muteState) { IllustEditActionSet(actions, onAction, muteState) }
+}
+
+/** 多选编辑里的屏蔽弹窗：选中一张作品时可打开，打开时退出编辑态收起底栏。 */
+@Composable
+private fun IllustEditMuteHost(muteState: IllustEditMuteState) {
+    val target = muteState.target ?: return
+    MuteDialog(target) { muteState.close() }
 }
 
 /**
@@ -202,9 +237,16 @@ fun ReportIllustEditBar(
     // 在组合期读 editing：否则只有 SideEffect 里读，本组件可能被跳过（参数没变时）而漏掉 visible 更新，
     // 退出编辑后原底栏不恢复 / 编辑底栏卡住。读进组合后 editing 一变这里必重组，SideEffect 必重跑。
     val visible = selection.editing
-    DisposableEffect(editBar) { onDispose { editBar?.visible = false } }
+    val overlayOpen = actionSet.muteState.target != null
+    DisposableEffect(editBar) {
+        onDispose {
+            editBar?.visible = false
+            editBar?.overlayOpen = false
+        }
+    }
     SideEffect {
         editBar?.visible = visible
+        editBar?.overlayOpen = overlayOpen
         editBar?.actions = actionSet.actions
         editBar?.onAction = actionSet.onAction
         editBar?.allSelected = allSelected
@@ -212,6 +254,7 @@ fun ReportIllustEditBar(
         editBar?.onCancel = { selection.exit() }
         editBar?.onToggleAll = onToggleAll
     }
+    IllustEditMuteHost(actionSet.muteState)
 }
 
 /**
@@ -316,6 +359,7 @@ fun IllustEditBottomBar(
         backdrop = backdrop,
         modifier = modifier,
     )
+    IllustEditMuteHost(actionSet.muteState)
 }
 
 /** 编辑态头部：取消 / 已选计数 / 全选，与编辑底栏同一套多选交互。 */

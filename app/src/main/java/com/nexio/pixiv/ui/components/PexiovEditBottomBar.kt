@@ -147,6 +147,8 @@ class EditBarHost {
     /** 顶栏编辑态：全选状态 / 是否处理中 / 取消与全选回调（由当前页实时覆盖）。 */
     var allSelected by mutableStateOf(false)
     var busy by mutableStateOf(false)
+    /** 编辑态里弹出的弹层（如屏蔽面板）还开着：主页底栏继续保持让位，别盖住弹窗。 */
+    var overlayOpen by mutableStateOf(false)
     var onCancel: () -> Unit = {}
     var onToggleAll: () -> Unit = {}
 }
