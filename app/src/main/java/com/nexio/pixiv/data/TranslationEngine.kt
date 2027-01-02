@@ -15,6 +15,8 @@ internal class TranslationEngine(
     val model: String,
     val noThinking: Boolean,
     val ollama: Boolean,
+    /** 自定义服务商可能是无需密钥的免费/自建端点：允许空密钥，不带 Authorization 头。 */
+    val keyOptional: Boolean = false,
 ) {
     private val url = endpoint.trim().toHttpUrlOrNull()?.takeIf {
         it.username.isEmpty() && it.password.isEmpty() && it.fragment == null
@@ -36,11 +38,13 @@ internal class TranslationEngine(
     val chatUrl = path(if (ollama) "/chat" else "/chat/completions")
     val modelsUrl = path(if (ollama) "/tags" else "/models")
     val deepSeek = !ollama && url?.host == "api.deepseek.com"
-    val ready: Boolean get() = chatUrl.isNotEmpty() && model.isNotBlank() && (ollama || key.isNotBlank()) && key.all { it.code in 32..126 }
+    val ready: Boolean get() =
+        chatUrl.isNotEmpty() && model.isNotBlank() && (ollama || keyOptional || key.isNotBlank()) &&
+            key.all { it.code in 32..126 }
 
     fun request(listModels: Boolean = false): Request.Builder {
         require(url != null) { t(R.string.invalid_url) }
-        require(ollama || key.isNotBlank()) { t(R.string.enter_api_key_this_service) }
+        require(ollama || keyOptional || key.isNotBlank()) { t(R.string.enter_api_key_this_service) }
         require(key.all { it.code in 32..126 }) { t(R.string.invalid_key_format) }
         return Request.Builder().url(if (listModels) modelsUrl else chatUrl).apply {
             if (key.isNotBlank()) header("Authorization", "Bearer $key")

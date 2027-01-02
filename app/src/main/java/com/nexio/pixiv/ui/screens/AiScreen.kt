@@ -311,7 +311,7 @@ fun AiScreen(
                                     label = t(R.string.api_key),
                                     value = draft.apiKey,
                                     onValueChange = { value -> draft = draft.copy(apiKey = value) },
-                                    hint = t(R.string.api_key_hint),
+                                    hint = t(if (isCustomProvider) R.string.api_key_optional_hint else R.string.api_key_hint),
                                     masked = true,
                                 )
                                 NexioText(

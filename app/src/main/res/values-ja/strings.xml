@@ -1007,6 +1007,7 @@
     <string name="invalid_url">有効なサービス URL を入力してください</string>
     <string name="api_key">API キー</string>
     <string name="api_key_hint">sk-…</string>
+    <string name="api_key_optional_hint">キー不要のカスタムサービスでは空欄可</string>
     <string name="not_tested">未テスト</string>
     <string name="testing">テスト中…</string>
     <string name="test_connection_ok">接続正常、所要時間 %1$d ms</string>

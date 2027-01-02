@@ -26,6 +26,7 @@ internal data class EngineProfile(
         model.trim(),
         noThinking,
         false,
+        keyOptional = AiProviders.isCustom(providerId),
     )
 
     override fun toString(): String = "EngineProfile($providerId)"

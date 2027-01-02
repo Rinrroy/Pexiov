@@ -31,6 +31,10 @@ class TranslationEngineTest : LocalizedTest() {
         assertFalse(engine("http://").ready)
         assertFalse(engine("https://user@example.test").ready)
         assertNull(engine(host, true).request().build().header("Authorization"))
+        val free = TranslationEngine(host, "", "demo", true, false, keyOptional = true)
+        assertTrue(free.ready)
+        assertNull(free.request().build().header("Authorization"))
+        assertFalse(TranslationEngine(host, "", "demo", true, false).ready)
     }
 
     @Test
