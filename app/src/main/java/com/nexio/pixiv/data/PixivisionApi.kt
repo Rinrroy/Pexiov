@@ -29,21 +29,27 @@ object PixivisionApi {
     private val htmlTagRegex = Regex("<[^>]+>")
     private val spacesRegex = Regex("\\s+")
 
-    suspend fun list(limit: Int = 10): List<PixivisionItem> = withContext(Dispatchers.IO) {
-        runCatching {
-            val lang = langCode()
-            val request = Request.Builder()
-                .url("https://www.pixivision.net/$lang/")
-                .header("User-Agent", UA)
-                .header("Accept", "text/html")
-                .build()
-            val html = AppHttp.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use ""
-                response.body?.string().orEmpty()
-            }
-            parse(html, lang).take(limit)
-        }.getOrDefault(emptyList())
+    suspend fun list(limit: Int = 10, page: Int = 1): List<PixivisionItem> =
+        runCatching { fetch(limit, page) }.getOrDefault(emptyList())
+
+    /** 逐页拉取 pixivision 列表（第 1 页为首页，往期用 `?p=N`）；失败抛错，供往期列表区分空与出错。 */
+    suspend fun fetch(limit: Int = 10, page: Int = 1): List<PixivisionItem> = withContext(Dispatchers.IO) {
+        val lang = langCode()
+        val request = Request.Builder()
+            .url(pageUrl(lang, page))
+            .header("User-Agent", UA)
+            .header("Accept", "text/html")
+            .build()
+        val html = AppHttp.client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "HTTP ${response.code}" }
+            response.body?.string().orEmpty()
+        }
+        parse(html, lang).take(limit)
     }
+
+    /** pixivision 列表页地址：第 1 页首页，之后按官网分页 `?p=N`。 */
+    internal fun pageUrl(lang: String, page: Int): String =
+        "https://www.pixivision.net/$lang/" + if (page > 1) "?p=$page" else ""
 
     private fun parse(html: String, lang: String): List<PixivisionItem> =
         cardRegex.findAll(html).mapNotNull { match ->

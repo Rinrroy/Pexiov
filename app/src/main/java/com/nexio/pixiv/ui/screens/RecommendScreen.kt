@@ -2,12 +2,16 @@ package com.nexio.pixiv.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -16,6 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -30,6 +35,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.haooz.nexioui.button.FlatTextButton
+import com.haooz.nexioui.icon.NexioIcons
+import com.haooz.nexioui.icon.extended.ChevronForward
 import com.haooz.nexioui.segmentedcontrol.SegmentedControl
 import com.haooz.nexioui.text.NexioText
 import com.haooz.nexioui.theme.NexioTheme
@@ -87,6 +94,7 @@ fun RecommendScreen(
     onOpenLogin: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenPixivision: (PixivisionItem) -> Unit = {},
+    onOpenPixivisionArchive: () -> Unit = {},
     favorites: com.nexio.pixiv.data.FavoritesStore? = null,
     onOpenNovel: (Novel) -> Unit = {},
     /** 推荐页编辑底栏宿主（主界面底栏槽位统一绘制玻璃编辑底栏）。 */
@@ -251,14 +259,42 @@ fun RecommendScreen(
                         item(key = "tabs") { RecommendTabsHeader(tab, selectTab, tabsBackdrop) }
                         if (tab == 0 && viewModel.pixivision.isNotEmpty() && (!empty || error == null)) {
                             item(key = "pixivision") {
-                                PixivisionCarousel(
-                                    items = viewModel.pixivision,
-                                    onOpen = onOpenPixivision,
+                                Column(
                                     modifier = Modifier
                                         // 顶部轮播不受列表 16dp 横向内边距约束：全宽铺满，翻页时卡片滑到屏幕边缘不再被裁
                                         .fullBleedHorizontal(16.dp)
                                         .padding(bottom = 6.dp),
-                                )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(onClick = onOpenPixivisionArchive)
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        NexioText(
+                                            text = "pixivision",
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = NexioTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        NexioText(
+                                            text = t(R.string.pixivision_archive),
+                                            style = NexioTheme.textStyles.footnote1,
+                                            color = NexioTheme.colorScheme.primary,
+                                        )
+                                        Icon(
+                                            imageVector = NexioIcons.ChevronForward,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = NexioTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    PixivisionCarousel(
+                                        items = viewModel.pixivision,
+                                        onOpen = onOpenPixivision,
+                                    )
+                                }
                             }
                         }
                         when {

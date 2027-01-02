@@ -341,6 +341,7 @@
     <string name="delete_reader_bookmark">しおりを削除</string>
     <string name="engine_setup_hint">設定でエンドポイント・モデル・言語を指定してください。</string>
     <string name="open_browser">ブラウザで開く</string>
+    <string name="pixivision_archive">過去の特集</string>
     <string name="copy_link">リンクをコピー</string>
     <string name="font">フォント</string>
     <string name="size">文字サイズ</string>

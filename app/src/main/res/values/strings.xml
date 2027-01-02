@@ -346,6 +346,7 @@
     <string name="delete_reader_bookmark">Remove bookmark</string>
     <string name="engine_setup_hint">Set the endpoint, model and target language in settings.</string>
     <string name="open_browser">Open in browser</string>
+    <string name="pixivision_archive">Past pixivision issues</string>
     <string name="copy_link">Copy link</string>
     <string name="font">Font</string>
     <string name="size">Size</string>
