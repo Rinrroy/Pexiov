@@ -67,15 +67,4 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/widget_config"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="6dp"
-        android:background="@drawable/widget_config_bg"
-        android:contentDescription="@string/widget_config_entry"
-        android:padding="7dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_widget_config" />
 </FrameLayout>

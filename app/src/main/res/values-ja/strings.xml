@@ -1232,7 +1232,6 @@
     <string name="widget_favorite_empty">このブックマークはまだ空ですにゃ</string>
     <string name="widget_favorite_no_result">一致する作品がありません</string>
     <string name="widget_favorite_no_result_hint">キーワードや作品タイプを変えてみてください</string>
-    <string name="widget_config_entry">ウィジェット設定</string>
     <string name="widget_default_cover_hint">ここではデフォルトのメイン画像を設定します。個別に設定していないウィジェットはすべてこれを使います。特定のウィジェットの画像を変えるには、ホーム画面のそのウィジェット右上の設定ボタンを押してください。</string>
     <string name="widget_instance_settings_title">ウィジェット画像</string>
     <string name="widget_instance_hint">ここで選んだ画像はこのウィジェットだけに適用され、他のウィジェットには影響しません。デフォルトに戻すとアプリのデフォルト画像に従います。</string>

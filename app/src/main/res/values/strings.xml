@@ -1258,7 +1258,6 @@
     <string name="widget_favorite_empty">No bookmarks in this list yet.</string>
     <string name="widget_favorite_no_result">No matching artworks</string>
     <string name="widget_favorite_no_result_hint">Try another keyword or switch the artwork type.</string>
-    <string name="widget_config_entry">Widget settings</string>
     <string name="widget_default_cover_hint">This default cover applies to widgets that don’t have their own cover. To set a cover for one widget, tap its settings button on the home screen.</string>
     <string name="widget_instance_settings_title">Widget cover</string>
     <string name="widget_instance_hint">Choosing a cover here only changes this widget. Other widgets keep their own covers.</string>
