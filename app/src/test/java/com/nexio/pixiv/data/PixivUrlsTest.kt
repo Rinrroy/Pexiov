@@ -590,4 +590,18 @@ class PixivUrlsTest {
             PixivUrls.novelRankingApp(NovelRankingMode.AI_R18, 1, null),
         )
     }
+
+    @Test
+    fun r18RankingNextUrlOnlyAcceptsAppApiRankingUrl() {
+        val ok = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&filter=for_ios&offset=30"
+        assertEquals(ok, PixivUrls.r18RankingNextUrl(ok))
+        assertNull(PixivUrls.r18RankingNextUrl("https://user:pass@app-api.pixiv.net/v1/illust/ranking?mode=day_r18&offset=60"))
+        assertNull(PixivUrls.r18RankingNextUrl(null))
+        assertNull(PixivUrls.r18RankingNextUrl(""))
+        assertNull(PixivUrls.r18RankingNextUrl("http://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&offset=30"))
+        assertNull(PixivUrls.r18RankingNextUrl("https://evil.example/v1/illust/ranking?mode=day_r18&offset=30"))
+        assertNull(PixivUrls.r18RankingNextUrl("https://app-api.pixiv.net/v2/illust/related?illust_id=1&offset=30"))
+        assertNull(PixivUrls.r18RankingNextUrl("https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18"))
+        assertNull(PixivUrls.r18RankingNextUrl("https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&offset=30#frag"))
+    }
 }

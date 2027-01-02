@@ -1,6 +1,7 @@
 package com.nexio.pixiv.data
 
 import java.net.URLEncoder
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * pixiv 请求地址的纯构建函数（无 Android 依赖，可直接 JVM 单测）。
@@ -52,6 +53,18 @@ internal object PixivUrls {
         }
         return "$APP_API_BASE/v1/illust/ranking?mode=${r18ApiMode(mode)}" +
             "&filter=${apiFilter()}&offset=$offset$datePart"
+    }
+
+    /** 校验 app-api R-18 榜响应里的 `next_url`：只认 app-api 的插画排行端点，防止把令牌带到别处。 */
+    fun r18RankingNextUrl(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val url = text.toHttpUrlOrNull() ?: return null
+        if (url.scheme != "https" || url.host != "app-api.pixiv.net") return null
+        if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null) return null
+        if (url.encodedPath != "/v1/illust/ranking") return null
+        if (url.queryParameter("offset").isNullOrEmpty() || url.queryParameter("mode").isNullOrEmpty()) return null
+        return url.toString()
     }
 
     /**

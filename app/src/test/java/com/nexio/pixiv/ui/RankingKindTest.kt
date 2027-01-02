@@ -96,9 +96,11 @@ class RankingKindTest {
     }
 
     @Test
-    fun r18RankingLoadsNextPageUntilShortPage() {
+    fun r18RankingFollowsNextUrlUntilNoCursor() {
         val requests = mutableListOf<Triple<RankingMode, String?, Boolean>>()
-        val pages = mutableListOf<Int>()
+        val nextUrls = mutableListOf<String>()
+        val page1Url = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&filter=for_ios&offset=30"
+        val page2Url = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&filter=for_ios&offset=60"
         fun items(prefix: Int, count: Int, start: Int = 0) = (start until start + count).map { index ->
             r18Work((prefix * 1000L) + index)
         }
@@ -108,61 +110,63 @@ class RankingKindTest {
             scope = scope,
             imageRanking = { mode, date, manga ->
                 requests += Triple(mode, date, manga)
-                RankingPage(items(1, 30), date = "20261230")
+                // 实际 R-18 日榜首页少于 30 条，但有 next_url：不能按条数判断有没有下一页。
+                RankingPage(items(1, 28), date = "20261230", nextUrl = page1Url)
             },
-            r18RankingPage = { _, page, _ ->
-                pages += page
-                when (page) {
-                    2 -> items(2, 30)
-                    3 -> items(3, 5)
-                    else -> emptyList()
+            r18RankingNext = { url ->
+                nextUrls += url
+                when (url) {
+                    page1Url -> RankingPage(items(2, 28), nextUrl = page2Url)
+                    page2Url -> RankingPage(items(3, 5), nextUrl = null)
+                    else -> error("unexpected next_url: $url")
                 }
             },
         )
         vm.selectMode(RankingMode.DAILY_R18)
         assertTrue(vm.imageHasMore)
-        assertEquals(30, vm.items.size)
+        assertEquals(28, vm.items.size)
         vm.loadMoreImage()
-        assertEquals(listOf(2), pages)
-        assertEquals(60, vm.items.size)
-        assertEquals(listOf(59, 60), vm.items.takeLast(2).map { it.rank })
+        assertEquals(listOf(page1Url), nextUrls)
+        assertEquals(56, vm.items.size)
+        assertEquals(listOf(55, 56), vm.items.takeLast(2).map { it.rank })
         assertTrue(vm.imageHasMore)
         vm.loadMoreImage()
-        assertEquals(listOf(2, 3), pages)
-        assertEquals(65, vm.items.size)
+        assertEquals(listOf(page1Url, page2Url), nextUrls)
+        assertEquals(61, vm.items.size)
         assertFalse(vm.imageHasMore)
         // 到底后不再请求
         vm.loadMoreImage()
-        assertEquals(listOf(2, 3), pages)
+        assertEquals(listOf(page1Url, page2Url), nextUrls)
         assertEquals(listOf(RankingMode.DAILY_R18 to null), requests.map { it.first to it.second })
     }
 
     @Test
     fun r18RankingLoadMoreFailureKeepsListAndAllowsRetry() {
-        val pages = mutableListOf<Int>()
+        val attempts = mutableListOf<String>()
+        val page1Url = "https://app-api.pixiv.net/v1/illust/ranking?mode=day_r18&filter=for_ios&offset=30"
         val vm = RankingViewModel(
             repository = PixivRepository(),
             novelRanking = { _, _, _ -> NovelRankingPage(emptyList()) },
             scope = scope,
             imageRanking = { _, _, _ ->
-                RankingPage((0 until 30).map { r18Work(it.toLong()) })
+                RankingPage((0 until 28).map { r18Work(it.toLong()) }, nextUrl = page1Url)
             },
-            r18RankingPage = { _, page, _ ->
-                pages += page
-                if (page == 2 && pages.count { it == 2 } == 1) error("offline")
-                (0 until 3).map { r18Work((page * 100L) + it) }
+            r18RankingNext = { url ->
+                attempts += url
+                if (attempts.size == 1) error("offline")
+                RankingPage((0 until 3).map { r18Work(100 + it.toLong()) }, nextUrl = null)
             },
         )
         vm.selectMode(RankingMode.DAILY_R18)
         vm.loadMoreImage()
         assertTrue(vm.imageMoreFailed)
-        assertEquals(30, vm.items.size)
+        assertEquals(28, vm.items.size)
         assertTrue(vm.imageHasMore)
         vm.loadMoreImage()
         assertFalse(vm.imageMoreFailed)
-        assertEquals(33, vm.items.size)
+        assertEquals(31, vm.items.size)
         assertFalse(vm.imageHasMore)
-        assertEquals(listOf(2, 2), pages)
+        assertEquals(listOf(page1Url, page1Url), attempts)
     }
 
     @Test

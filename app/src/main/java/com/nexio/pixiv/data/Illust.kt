@@ -212,6 +212,8 @@ data class RankingPage(
     val prevDate: String? = null,
     val nextDate: String? = null,
     val rangeText: String? = null,
+    /** app-api R-18 榜的下一页游标（`next_url`）；null 表示没有更多。 */
+    val nextUrl: String? = null,
 )
 
 private val coverIllustIdRegex = Regex("""/(\d+)_p\d+_""")

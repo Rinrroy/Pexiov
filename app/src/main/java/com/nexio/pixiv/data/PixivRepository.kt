@@ -94,13 +94,29 @@ class PixivRepository(
     }
 
     /** R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。 */
-    suspend fun rankingR18(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> = withContext(Dispatchers.IO) {
+    suspend fun rankingR18(mode: RankingMode, page: Int = 1, date: String? = null): List<Illust> =
+        rankingR18Page(mode, page, date).items
+
+    /** R-18 插画榜一页（含 `next_url` 游标；实际条数不固定，不能按条数判断有没有下一页）。 */
+    suspend fun rankingR18Page(mode: RankingMode, page: Int = 1, date: String? = null): RankingPage =
+        withContext(Dispatchers.IO) {
+            val token = AuthManager.accessToken() ?: error(t(R.string.sign_r_18_rankings))
+            fetchR18Ranking(token, PixivUrls.r18Ranking(mode, page, date))
+        }
+
+    /** 按上一页的 `next_url` 续页；只接受 app-api 排行端点，非法游标按没有更多处理。 */
+    suspend fun rankingR18NextPage(nextUrl: String): RankingPage = withContext(Dispatchers.IO) {
         val token = AuthManager.accessToken() ?: error(t(R.string.sign_r_18_rankings))
-        val request = appRequest(PixivUrls.r18Ranking(mode, page, date), token).build()
+        val url = checkNotNull(PixivUrls.r18RankingNextUrl(nextUrl)) { "Invalid ranking next_url" }
+        fetchR18Ranking(token, url)
+    }
+
+    private fun fetchR18Ranking(token: String, url: String): RankingPage {
+        val request = appRequest(url, token).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error(t(R.string.http_check_r_18_display, response.code))
-            val body = response.body?.string().orEmpty()
-            PixivParsers.parseAppRanking(body)
+            val batch = PixivParsers.requireIllustPage(response.body?.string().orEmpty())
+            return RankingPage(items = batch.items, nextUrl = PixivUrls.r18RankingNextUrl(batch.nextUrl))
         }
     }
 
