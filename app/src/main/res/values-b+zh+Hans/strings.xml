@@ -1007,6 +1007,7 @@
     <string name="invalid_url">请填写有效的服务地址</string>
     <string name="api_key">API key</string>
     <string name="api_key_hint">sk-…</string>
+    <string name="api_key_optional_hint">自定义服务商无需密钥时可留空</string>
     <string name="not_tested">尚未测试</string>
     <string name="testing">测试中…</string>
     <string name="test_connection_ok">连接正常，耗时 %1$d ms</string>

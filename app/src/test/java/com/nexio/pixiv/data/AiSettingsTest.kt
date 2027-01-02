@@ -59,6 +59,16 @@ class AiSettingsTest {
     }
 
     @Test
+    fun customProfileWithoutKeyIsReady() {
+        val custom = EngineProfile(AiProviders.CUSTOM, "https://free.example/v1", "", "free-model")
+        val engine = custom.engine(noThinking = false)
+        assertTrue(engine.ready)
+        assertTrue(engine.keyOptional)
+        assertTrue(engine.request().build().header("Authorization").isNullOrEmpty())
+        assertFalse(custom.copy(model = "").engine(noThinking = false).ready)
+    }
+
+    @Test
     fun followSystemTargetLanguageResolvesFromLocale() {
         val follow = AiSettings.TARGET_FOLLOW_SYSTEM
         assertEquals("简体中文", AiSettings.resolveTargetLang(follow, java.util.Locale.forLanguageTag("zh-CN")))
