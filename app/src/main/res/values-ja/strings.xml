@@ -1476,6 +1476,9 @@
     <string name="user_profile_account_copied">アカウントをコピーしました</string>
     <string name="user_profile_bio_copied">自己紹介をコピーしました</string>
     <string name="user_profile_share">ユーザーを共有</string>
+    <string name="download_artist_all">この絵師の全作品をダウンロード</string>
+    <string name="download_artist_all_started">全作品をダウンロードに追加中…</string>
+    <string name="download_artist_all_sign_in">全作品のダウンロードにはログインが必要です</string>
     <string name="user_profile_refresh">更新</string>
     <string name="user_profile_bookmark_illust_manga">イラスト・漫画</string>
     <string name="user_profile_empty_manga">公開中の漫画はまだないにゃ</string>

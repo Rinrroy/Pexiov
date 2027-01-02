@@ -1502,6 +1502,9 @@
     <string name="user_profile_account_copied">Account copied</string>
     <string name="user_profile_bio_copied">Bio copied</string>
     <string name="user_profile_share">Share artist</string>
+    <string name="download_artist_all">Download all works by this artist</string>
+    <string name="download_artist_all_started">Downloading all works…</string>
+    <string name="download_artist_all_sign_in">Sign in first to download all works</string>
     <string name="user_profile_refresh">Refresh</string>
     <string name="user_profile_bookmark_illust_manga">Illust &amp; Manga</string>
     <string name="user_profile_empty_manga">No public manga yet</string>

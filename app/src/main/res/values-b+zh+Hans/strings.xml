@@ -1476,6 +1476,9 @@
     <string name="user_profile_account_copied">已复制账号</string>
     <string name="user_profile_bio_copied">已复制简介</string>
     <string name="user_profile_share">分享画师</string>
+    <string name="download_artist_all">下载画师全部作品</string>
+    <string name="download_artist_all_started">正在把画师全部作品加入下载…</string>
+    <string name="download_artist_all_sign_in">登录后才能下载画师全部作品</string>
     <string name="user_profile_refresh">刷新</string>
     <string name="user_profile_bookmark_illust_manga">插画·漫画</string>
     <string name="user_profile_empty_manga">还没有公开的漫画喵</string>
