@@ -1232,7 +1232,6 @@
     <string name="widget_favorite_empty">這個收藏夾裡還沒有作品喵</string>
     <string name="widget_favorite_no_result">沒有符合的作品</string>
     <string name="widget_favorite_no_result_hint">換個關鍵字或作品類型試試</string>
-    <string name="widget_config_entry">小工具設定</string>
     <string name="widget_default_cover_hint">這裡設定的是預設主圖，沒有單獨設定的小工具都會使用它。想給某一個小工具選圖，請點桌面上該小工具右上角的設定按鈕。</string>
     <string name="widget_instance_settings_title">小工具主圖</string>
     <string name="widget_instance_hint">這裡只為這個小工具單獨選主圖，其他小工具互不影響；恢復預設後跟隨應用程式預設主圖。</string>

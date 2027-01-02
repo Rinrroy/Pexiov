@@ -102,9 +102,8 @@ internal object XiaomiWidgetPinning {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PrefsKeys.FILE_WIDGET, Context.MODE_PRIVATE)
 
-    private fun installIntent(context: Context, variant: XiaomiWidgetVariant): Intent {
-        val component = ComponentName(context.packageName, variant.providerClass.name)
-        return Intent(ACTION_INSTALL).apply {
+    private fun installIntent(context: Context, component: ComponentName): Intent =
+        Intent(ACTION_INSTALL).apply {
             setClassName(MIUI_HOME, MIUI_RECEIVER)
             // 小米桌面读的是 ComponentName 本身（不是 flattenToString 字符串），传错会静默忽略。
             putExtra("miui.intent.extra.provider_component_name", component)
@@ -113,7 +112,6 @@ internal object XiaomiWidgetPinning {
             putExtra("className", component.className)
             putExtra("install-widget", true)
         }
-    }
 
     /**
      * 小米「创建桌面快捷方式」AppOp 是否已允许；拿不到状态返回 null。
@@ -138,10 +136,17 @@ internal object XiaomiWidgetPinning {
      * 等了 [POLL_TIMES] 次都没有，再看快捷方式权限：没给就是 [XiaomiPinResult.NEED_PERMISSION]，
      * 已给仍没反应就是 [XiaomiPinResult.UNAVAILABLE]。
      */
-    suspend fun request(context: Context, variant: XiaomiWidgetVariant): XiaomiPinResult {
+    suspend fun request(context: Context, variant: XiaomiWidgetVariant): XiaomiPinResult =
+        request(context, variant.component(context.applicationContext), variant.pendingKey)
+
+    /** 标准安卓小组件（2×2 / 4×2 / 4×4）同样走小米桌面私有安装广播；非小米桌面返回 UNAVAILABLE 由调用方回落。 */
+    suspend fun request(context: Context, variant: StandardWidgetVariant): XiaomiPinResult =
+        request(context, ComponentName(context.applicationContext, variant.providerClass), variant.pendingKey)
+
+    private suspend fun request(context: Context, component: ComponentName, pendingKey: String): XiaomiPinResult {
         val app = context.applicationContext
         if (!isMiuiLauncher(app)) return XiaomiPinResult.UNAVAILABLE
-        val intent = installIntent(app, variant)
+        val intent = installIntent(app, component)
         val receiver = runCatching { app.packageManager.queryBroadcastReceivers(intent, 0) }
             .getOrDefault(emptyList())
             .map { it.activityInfo }
@@ -153,20 +158,19 @@ internal object XiaomiWidgetPinning {
         }
 
         val manager = AppWidgetManager.getInstance(app)
-        val component = variant.component(app)
         val before = manager.getAppWidgetIds(component).toSet()
         val pending = (System.currentTimeMillis() + PIN_TIMEOUT_MS).toString() + SEPARATOR + before.joinToString(",")
-        prefs(app).edit { putString(variant.pendingKey, pending) }
+        prefs(app).edit { putString(pendingKey, pending) }
         if (!runCatching { app.sendBroadcast(intent) }.isSuccess) {
-            prefs(app).edit { remove(variant.pendingKey) }
+            prefs(app).edit { remove(pendingKey) }
             return XiaomiPinResult.UNAVAILABLE
         }
         repeat(POLL_TIMES) {
             delay(POLL_INTERVAL_MS)
             if (manager.getAppWidgetIds(component).any { it !in before }) {
                 // onUpdate 可能已经先一步确认并弹过提示；pending 还在才由这里弹，避免重复
-                val stillPending = prefs(app).getString(variant.pendingKey, null) != null
-                prefs(app).edit { remove(variant.pendingKey) }
+                val stillPending = prefs(app).getString(pendingKey, null) != null
+                prefs(app).edit { remove(pendingKey) }
                 if (stillPending) {
                     Toast.makeText(app, I18n.t(R.string.widget_xiaomi_add_success), Toast.LENGTH_SHORT).show()
                 }
@@ -185,22 +189,27 @@ internal object XiaomiWidgetPinning {
      * 桌面晚一点才把新小部件加上来时由 onUpdate 兜底确认：
      * 发送前记下的原有 widget id 不包含新 id 就说明这次添加成功了（60 秒内有效，过期作废）。
      */
-    fun confirm(context: Context, provider: Class<out XiaomiRankingWidgetProvider>, widgetIds: IntArray) {
+    fun confirm(context: Context, provider: Class<*>, widgetIds: IntArray) {
         val app = context.applicationContext
-        val variant = XiaomiWidgetVariant.entries.firstOrNull { it.providerClass == provider } ?: return
-        val raw = prefs(app).getString(variant.pendingKey, null) ?: return
+        val key = pendingKeyFor(provider) ?: return
+        val raw = prefs(app).getString(key, null) ?: return
         val parts = raw.split(SEPARATOR, limit = 2)
         val expireAt = parts[0].toLongOrNull()
         if (expireAt == null || System.currentTimeMillis() > expireAt) {
-            prefs(app).edit { remove(variant.pendingKey) }
+            prefs(app).edit { remove(key) }
             return
         }
         val before = parts.getOrNull(1).orEmpty().split(',').mapNotNull { it.toIntOrNull() }.toSet()
         if (widgetIds.any { it !in before }) {
-            prefs(app).edit { remove(variant.pendingKey) }
+            prefs(app).edit { remove(key) }
             Toast.makeText(app, I18n.t(R.string.widget_xiaomi_add_success), Toast.LENGTH_SHORT).show()
         }
     }
+
+    /** provider 对应的一键添加待确认键；小米专属与标准安卓小组件的前缀分开。 */
+    internal fun pendingKeyFor(provider: Class<*>): String? =
+        XiaomiWidgetVariant.entries.firstOrNull { it.providerClass == provider }?.pendingKey
+            ?: StandardWidgetVariant.entries.firstOrNull { it.providerClass == provider }?.pendingKey
 
     /**
      * 按设备决定小部件入口：

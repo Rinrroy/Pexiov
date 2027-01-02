@@ -68,6 +68,7 @@ import okhttp3.Request
 abstract class StandardRankingWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        XiaomiWidgetPinning.confirm(context, javaClass, appWidgetIds)
         runAsync { RankingWidget.refresh(context.applicationContext, appWidgetManager, appWidgetIds, javaClass) }
     }
 
@@ -157,7 +158,6 @@ internal object RankingWidget {
 
     private const val NET_TIMEOUT_SECONDS = 8L
     private const val WIDE_IMAGE_FRACTION = 0.42f
-    private const val CONFIG_REQUEST_OFFSET = 1_000_000
 
     /** 按最小宽高（dp）挑版式：横向 4×2 走左右卡，2×4 / 4×4 等大尺寸走大图卡，其余走 2×2。 */
     internal fun styleFor(minWidthDp: Int, minHeightDp: Int): WidgetStyle {
@@ -816,14 +816,12 @@ internal object RankingWidget {
         val heightDp = spec.heightDp.toFloat()
         val layout = widgetLayoutRes(style)
         val views = RemoteViews(context.packageName, layout)
-        views.setOnClickPendingIntent(R.id.widget_config, configIntent(context, widgetId))
         val density = context.resources.displayMetrics.density
         if (style == WidgetStyle.WIDE) {
             // 4×2 / 3×2 左右卡：文字区让出左侧封面那 42%，用 padding 实现（RemoteViews 不允许空 View 占位）
             val leftPx = (widthDp * density * WIDE_IMAGE_FRACTION).roundToInt() + (14f * density).roundToInt()
             val topBottomPx = (10f * density).roundToInt()
-            // 右上角有 32dp 设置按钮（6dp 外边距），文字区右侧留 44dp 避免压住排行/PID 行。
-            val rightPx = (44f * density).roundToInt()
+            val rightPx = (14f * density).roundToInt()
             views.setViewPadding(R.id.widget_text, leftPx, topBottomPx, rightPx, topBottomPx)
         }
 
@@ -888,18 +886,6 @@ internal object RankingWidget {
             views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, widgetId))
         }
         manager.updateAppWidget(widgetId, views)
-    }
-
-    private fun configIntent(context: Context, widgetId: Int): PendingIntent {
-        val uri = "pexiov://widgets?widgetId=$widgetId".toUri()
-        val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            context,
-            widgetId + CONFIG_REQUEST_OFFSET,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
     }
 
     private fun detailIntent(context: Context, widgetId: Int, illustId: Long): PendingIntent {

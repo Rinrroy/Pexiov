@@ -52,6 +52,10 @@ object PrefsKeys {
     const val XIAOMI_PIN_COMPACT = "xiaomi_pin_compact"
     const val XIAOMI_PIN_WIDE = "xiaomi_pin_wide"
     const val XIAOMI_PIN_LARGE = "xiaomi_pin_large"
+    /** 标准安卓小组件三尺寸的待确认记录（小米桌面一键添加后由 onUpdate 确认）。 */
+    const val STANDARD_PIN_COMPACT = "standard_pin_compact"
+    const val STANDARD_PIN_WIDE = "standard_pin_wide"
+    const val STANDARD_PIN_LARGE = "standard_pin_large"
 
     /** 应用级默认主图 PID（旧版全局设置原位兼容；> 0 时未单独设置的组件不再被日榜刷新覆盖）。 */
     const val WIDGET_CUSTOM_PID = "custom_pid"

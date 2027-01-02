@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.Process
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +68,7 @@ import com.nexio.pixiv.widget.WidgetPinReceiver
 import com.nexio.pixiv.widget.WidgetPinRoute
 import com.nexio.pixiv.widget.WidgetSnapshot
 import com.nexio.pixiv.widget.WidgetStyle
+import com.nexio.pixiv.widget.XiaomiPinResult
 import com.nexio.pixiv.widget.XiaomiWidgetPinning
 import com.nexio.pixiv.widget.standardPinRoute
 import com.nexio.pixiv.widget.systemPinOutcome
@@ -184,26 +184,21 @@ internal fun WidgetSettingsScreen(
             requestStandardPin(manager, variant)
             return
         }
-        val provider = ComponentName(context.applicationContext, variant.providerClass)
         // MIUI / HyperOS 桌面：requestPinAppWidget 在这类桌面上常被静默吞掉（确认页不弹），
-        // 桌面自带 INSTALL_WIDGET 广播（已申请 INSTALL_WIDGET 权限）可直接添加。
-        val before = manager.getAppWidgetIds(provider).size
-        runCatching {
-            val intent = Intent("com.miui.home.launcher.action.INSTALL_WIDGET").apply {
-                putExtra("miui.intent.extra.provider_component_name", provider.flattenToString())
-                putExtra("android.intent.extra.UID", Process.myUid())
-                putExtra("skipConfirmDialog", true)
-            }
-            context.sendBroadcast(intent)
-        }
+        // 走小米桌面 INSTALL_WIDGET 私有广播（ComponentName extra，标准安卓小组件三尺寸也走这条）。
         pinStatus = I18n.t(R.string.adding_home_screen)
         scope.launch {
-            delay(900)
-            if (manager.getAppWidgetIds(provider).size > before) {
-                pinStatus = I18n.t(R.string.added_home_screen)
-                Toast.makeText(context, I18n.t(R.string.added_home_screen), Toast.LENGTH_SHORT).show()
-            } else {
-                requestPinFallback(manager, provider)
+            when (XiaomiWidgetPinning.request(context, variant)) {
+                XiaomiPinResult.ADDED -> pinStatus = I18n.t(R.string.added_home_screen)
+                XiaomiPinResult.NEED_PERMISSION -> {
+                    val message = I18n.t(R.string.xiaomi_widget_permission_required)
+                    pinStatus = message
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    runCatching { context.startActivity(XiaomiWidgetPinning.permissionSettingsIntent(context)) }
+                }
+                XiaomiPinResult.UNAVAILABLE, XiaomiPinResult.REQUESTED -> {
+                    requestPinFallback(manager, ComponentName(context.applicationContext, variant.providerClass))
+                }
             }
         }
     }
@@ -308,9 +303,7 @@ internal fun WidgetSettingsScreen(
                     ) {
                         PreviewLabel(I18n.t(R.string.small_2_2), I18n.t(R.string.full_cover_with_bottom_title))
                         WidgetPreview(snapshot, WidgetStyle.SMALL, Modifier.width(160.dp).height(160.dp))
-                        if (!miuiLauncher) {
-                            AddSizeButton { addToHome(StandardWidgetVariant.COMPACT) }
-                        }
+                        AddSizeButton { addToHome(StandardWidgetVariant.COMPACT) }
                     }
                 }
             }
@@ -322,9 +315,7 @@ internal fun WidgetSettingsScreen(
                     ) {
                         PreviewLabel(I18n.t(R.string.wide_4_2), I18n.t(R.string.cover_left_title_artist_update))
                         WidgetPreview(snapshot, WidgetStyle.WIDE, Modifier.fillMaxWidth().height(136.dp))
-                        if (!miuiLauncher) {
-                            AddSizeButton { addToHome(StandardWidgetVariant.WIDE) }
-                        }
+                        AddSizeButton { addToHome(StandardWidgetVariant.WIDE) }
                     }
                 }
             }
@@ -340,9 +331,7 @@ internal fun WidgetSettingsScreen(
                             WidgetStyle.LARGE,
                             Modifier.fillMaxWidth().aspectRatio(1.15f),
                         )
-                        if (!miuiLauncher) {
-                            AddSizeButton { addToHome(StandardWidgetVariant.LARGE) }
-                        }
+                        AddSizeButton { addToHome(StandardWidgetVariant.LARGE) }
                     }
                 }
             }
