@@ -1,6 +1,7 @@
 package com.nexio.pixiv.ui.morph
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.nexio.pixiv.data.Illust
@@ -51,6 +52,33 @@ class DetailMorphWindowTest {
             page = Page.Detail(illust),
             source = source,
         )
+    }
+
+    @Test
+    fun returnFollowsLiveSourceExceptWhenViewingAnotherWork() {
+        val entry = testEntry(1L)
+        val window = IntSize(1080, 2400)
+        val original = entry.source
+        assertNull(entry.sourceBoundsOverride)
+        assertEquals(setOf(1L), entry.sourceIds)
+
+        entry.retarget(2L, window)
+        assertEquals(Rect(1080f, 0f, 2160f, 2400f), entry.sourceBoundsOverride)
+        assertTrue(entry.sourceIds.isEmpty())
+
+        entry.retarget(1L, window)
+        assertNull(entry.sourceBoundsOverride)
+        assertEquals(setOf(1L), entry.sourceIds)
+        assertSame(original, entry.source)
+    }
+
+    @Test
+    fun latePageChangeCannotRedirectAnOngoingReturn() {
+        val entry = testEntry(1L)
+        entry.exiting = true
+        entry.retarget(2L, IntSize(1080, 2400))
+        assertNull(entry.sourceBoundsOverride)
+        assertEquals(setOf(1L), entry.sourceIds)
     }
 
     @Test

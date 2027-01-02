@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.haooz.nexioui.motion.LiveMirroredMorphBackdrop
 import com.haooz.nexioui.motion.LocalMorphSourceExclusions
@@ -136,12 +137,30 @@ internal class DetailMorphEntry(
      * 仅保留源卡片几何信息，剥离 [MorphSource.snapshot] 引用：
      * 快照只由下方可变字段 [snapshot] 单独持有，埋层置空时即可立即释放底层的 `ImageReader` 显存缓冲。
      */
-    val originalSource: MorphSource = source.copy(snapshot = null)
-    val originalSourceIds: Set<Any> = sourceIds
+    private val originalSource = source.copy(snapshot = null)
+    private val originalSourceIds = sourceIds
+    private var slideOutSource by mutableStateOf<MorphSource?>(null)
 
-    /** 当前返回目标：正常是打开时那张卡片；左右滑换了作品后改成全屏（返回变淡出，不缩回旧卡片）。 */
-    var source: MorphSource by mutableStateOf(originalSource)
-    var sourceIds: Set<Any> by mutableStateOf(sourceIds)
+    val source: MorphSource get() = slideOutSource ?: originalSource
+    val sourceIds: Set<Any> get() = if (slideOutSource == null) originalSourceIds else emptySet()
+
+    /** 非空矩形会覆盖 NexioUI 按 sourceIds 实时查询的源卡片位置，仅换作品后指定屏外目标。 */
+    val sourceBoundsOverride: Rect? get() = slideOutSource?.rect
+
+    fun retarget(workId: Long, windowSize: IntSize) {
+        if (exiting) return
+        if (workId == page.illust.id) {
+            slideOutSource = null
+            return
+        }
+        val width = windowSize.width.toFloat()
+        slideOutSource = MorphSource(
+            rect = Rect(width, 0f, width * 2f, windowSize.height.toFloat()),
+            cornerRadiusDp = 0f,
+            layerKey = originalSource.layerKey,
+        )
+        snapshot = null
+    }
 
     /** 源卡片的单卡快照；埋入深层时释放以回收 `ImageReader` 显存缓冲。 */
     var snapshot by mutableStateOf<TransitionLayerSnapshot?>(source.snapshot)
@@ -1058,24 +1077,8 @@ private fun DetailMorphSessionOverlay(
     }
 
     val windowSize = LocalWindowInfo.current.containerSize
-    // 左右滑到别的作品后再返回：没有那张卡片的形变源，改成整屏目标（淡出返回），避免缩回原来那张卡。
     val retarget: (Illust) -> Unit = remember(entry.id, windowSize) {
-        { work ->
-            if (!entry.exiting) {
-                if (work.id == entry.page.illust.id) {
-                    entry.source = entry.originalSource
-                    entry.sourceIds = entry.originalSourceIds
-                } else {
-                    // 目标矩形放在屏幕右侧外：退场变成与页面栈返回一致的「整页向右滑出」，
-                    // 不再缩回打开时那张卡片，也不是没有动画地凭空消失。
-                    val width = windowSize.width.toFloat()
-                    val height = windowSize.height.toFloat()
-                    entry.source = MorphSource(Rect(width, 0f, width * 2f, height), 0f, host.layerKey, false, null)
-                    entry.sourceIds = emptySet()
-                    entry.snapshot = null
-                }
-            }
-        }
+        { work -> entry.retarget(work.id, windowSize) }
     }
     var freezeTimedOut by remember(entry.id) { mutableStateOf(false) }
     LaunchedEffect(entry.id) {
@@ -1127,8 +1130,7 @@ private fun DetailMorphSessionOverlay(
         },
         predictiveBackEnabled = { !AppSettings.disablePredictiveBack && isTopLayer() },
         sourceIds = entry.sourceIds,
-        // 返回目标直接从 entry.source 读：左右滑换作品后立刻生效，不必等重组才更新几何。
-        sourceBounds = { entry.source.rect },
+        sourceBounds = { entry.sourceBoundsOverride },
     )
     // 只把「打开动画是否落定」这个布尔值暴露给详情页，进度每帧变化不会唤醒或重组内容。
     val settled = remember(transition) {
