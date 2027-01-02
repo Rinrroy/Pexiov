@@ -211,6 +211,9 @@ object PrefsKeys {
     /** 关闭预测性返回：全局不再跟手预览（页面转场、弹层、形变详情页都直接返回）。 */
     const val DISABLE_PREDICTIVE_BACK = "disable_predictive_back"
 
+    /** 搜索页有结果时按返回先清空搜索、回到搜索首页（不直接退出搜索页）。 */
+    const val SEARCH_BACK_TO_HOME = "search_back_to_home"
+
     // ── 小说阅读器排版（app_settings）──────────────────────────
     const val READER_FONT_SIZE = "reader_font_size"
     const val READER_LINE_SPACING_LEVEL = "reader_line_spacing_level"

@@ -31,6 +31,8 @@
     <string name="start_page">Start page</string>
     <string name="setup_guide">Setup guide</string>
     <string name="applies_next_launch">Takes effect next launch</string>
+    <string name="search_back_to_home">Back clears search first</string>
+    <string name="search_back_to_home_summary">With results showing, back returns to the search home instead of leaving search.</string>
     <string name="turn_off_predictive_back">Turn off predictive back</string>
     <string name="no_follow_finger_preview_when">Hide the preview and keep the back gesture</string>
     <string name="followed_artists">Following</string>

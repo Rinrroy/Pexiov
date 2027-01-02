@@ -253,7 +253,7 @@ internal fun StartupSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) 
     SettingsSubScaffold(
         title = t(R.string.startup_controls),
         onBack = onBack,
-        recordKey = listOf(AppSettings.startTab, AppSettings.haptic, AppSettings.disablePredictiveBack),
+        recordKey = listOf(AppSettings.startTab, AppSettings.haptic, AppSettings.searchBackToHome, AppSettings.disablePredictiveBack),
     ) { backdrop ->
         SettingsGroup(title = t(R.string.settings_start)) {
             OptionDropdownMenu(
@@ -287,6 +287,13 @@ internal fun StartupSettingsScreen(onBack: () -> Unit, onOpenGuide: () -> Unit) 
                 title = t(R.string.haptic_feedback),
                 summary = t(R.string.haptics_summary),
                 modifier = Modifier.preferenceClip(RowPosition.First),
+            )
+            SwitchPreference(
+                checked = AppSettings.searchBackToHome,
+                onCheckedChange = { AppSettings.updateSearchBackToHome(it) },
+                title = t(R.string.search_back_to_home),
+                summary = t(R.string.search_back_to_home_summary),
+                modifier = Modifier.preferenceClip(RowPosition.Middle),
             )
             SwitchPreference(
                 checked = AppSettings.disablePredictiveBack,

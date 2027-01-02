@@ -877,6 +877,16 @@ private fun NexioPixivAppContent(
 
             fun pop() {
                 if (stack.isEmpty()) return
+                if (stack.lastOrNull()?.key == Page.Search.key) {
+                    // 从搜索结果里的详情再点标签搜索：返回先恢复上一次搜索。
+                    if (com.nexio.pixiv.ui.screens.SearchSession.restoreSnapshot()) return
+                    // 可选：有结果时返回先清空搜索回到搜索首页，不直接退出搜索页。
+                    val session = com.nexio.pixiv.ui.screens.SearchSession
+                    if (AppSettings.searchBackToHome && session.searched) {
+                        session.clearSearch()
+                        return
+                    }
+                }
                 direction = NavStackDirection.Pop
                 val removed = stack.removeAt(stack.lastIndex)
                 com.nexio.pixiv.data.FeatureLog.trace("页面", "pop", removed.key)
@@ -889,6 +899,7 @@ private fun NexioPixivAppContent(
             }
 
             fun resetStack() {
+                com.nexio.pixiv.ui.screens.SearchSession.clearSnapshots()
                 novelSessions.clear()
                 stackNovelSessions.values.forEach { it.clear() }
                 stackNovelSessions.clear()
@@ -910,11 +921,16 @@ private fun NexioPixivAppContent(
              * 而是退回到那一层并收掉它上面的详情浮层，由搜索页自己接住新的待搜索词。
              */
             fun openSearch(query: String? = null) {
-                if (query != null) {
-                    com.nexio.pixiv.ui.screens.SearchSession.pendingQuery = query
-                    com.nexio.pixiv.ui.screens.SearchSession.searchType = 0
-                }
+                val session = com.nexio.pixiv.ui.screens.SearchSession
                 val existing = stack.indexOfFirst { it.key == Page.Search.key }
+                if (query != null) {
+                    if (existing >= 0) {
+                        // 已有搜索页时再点新标签：保存当前搜索状态再换词，返回时能回到上一次搜索。
+                        session.pushSnapshot()
+                    }
+                    session.pendingQuery = query
+                    session.searchType = 0
+                }
                 if (existing < 0) {
                     push(Page.Search)
                     return

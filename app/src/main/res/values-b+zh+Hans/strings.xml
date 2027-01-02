@@ -26,6 +26,8 @@
     <string name="start_page">默认启动页</string>
     <string name="setup_guide">使用引导</string>
     <string name="applies_next_launch">下次启动生效</string>
+    <string name="search_back_to_home">返回先回到搜索首页</string>
+    <string name="search_back_to_home_summary">搜索页有结果时，按返回先清空搜索、回到搜索首页，不直接退出搜索页。</string>
     <string name="turn_off_predictive_back">关闭预测性返回</string>
     <string name="no_follow_finger_preview_when">隐藏返回预览，仍可侧滑返回</string>
     <string name="followed_artists">关注的作者</string>
