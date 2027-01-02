@@ -89,6 +89,7 @@ import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.NovelFavorites
 import com.nexio.pixiv.data.WorkKind
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.EditBarAction
 import com.nexio.pixiv.ui.components.EditSelectAllIcon
@@ -590,6 +591,7 @@ private fun FavoritesContent(
                                     if (editing) {
                                         toggle(work.id)
                                     } else if (owner == BookmarkApi.owner) {
+                                        DetailBrowse.setList(visible)
                                         if (visibility == BookmarkVisibility.PRIVATE) onOpenPrivate(work) else onOpenDetail(work)
                                     }
                                 },

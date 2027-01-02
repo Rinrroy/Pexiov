@@ -90,6 +90,7 @@ import com.nexio.pixiv.data.MuteStore
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.SeriesRef
 import com.nexio.pixiv.data.UserRelationKind
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.UserTab
 import com.nexio.pixiv.ui.UserViewModel
@@ -996,7 +997,12 @@ private fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScop
             illust = illust,
             favorites = favorites,
             gridState = gridState,
-            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+            onClick = {
+                selection.onTap(illust) {
+                    DetailBrowse.setList(works)
+                    onOpenDetail(illust)
+                }
+            },
             selectionMode = selection.editing,
             selected = illust.id in selection.selectedIds,
             onLongClick = { selection.onLongPress(illust) },

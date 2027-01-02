@@ -95,6 +95,7 @@ import com.nexio.pixiv.data.PixivUser
 import com.nexio.pixiv.data.SearchHistory
 import com.nexio.pixiv.data.SearchQuery
 import com.nexio.pixiv.data.UserPreviewThumb
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.PagedItems
 import com.nexio.pixiv.ui.PexiovIcons
 import com.nexio.pixiv.ui.components.DetailPageBackdrop
@@ -1329,7 +1330,12 @@ fun SearchScreen(
                                             showRank = false,
                                             showBookmarks = true,
                                             favorites = favorites,
-                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                            onClick = {
+                                                selection.onTap(illust) {
+                                                    DetailBrowse.setList(shown)
+                                                    onOpenDetail(illust)
+                                                }
+                                            },
                                             selectionMode = selection.editing,
                                             selected = illust.id in selection.selectedIds,
                                             onLongClick = { selection.onLongPress(illust) },
@@ -1394,7 +1400,12 @@ fun SearchScreen(
                                             illust = illust,
                                             gridState = gridState,
                                             favorites = favorites,
-                                            onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                            onClick = {
+                                                selection.onTap(illust) {
+                                                    DetailBrowse.setList(shown)
+                                                    onOpenDetail(illust)
+                                                }
+                                            },
                                             selectionMode = selection.editing,
                                             selected = illust.id in selection.selectedIds,
                                             onLongClick = { selection.onLongPress(illust) },

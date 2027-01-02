@@ -51,6 +51,7 @@ import com.nexio.pixiv.data.I18n.t
 import com.nexio.pixiv.data.Illust
 import com.nexio.pixiv.data.Novel
 import com.nexio.pixiv.data.PixivisionItem
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RecommendViewModel
 import com.nexio.pixiv.ui.components.EditBarHost
@@ -306,7 +307,12 @@ fun RecommendScreen(
                                 IllustCard(
                                     illust = illust,
                                     favorites = favorites,
-                                    onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                    onClick = {
+                                        selection.onTap(illust) {
+                                            DetailBrowse.setList(items)
+                                            onOpenDetail(illust)
+                                        }
+                                    },
                                     selectionMode = selection.editing,
                                     selected = illust.id in selection.selectedIds,
                                     onLongClick = { selection.onLongPress(illust) },
@@ -361,7 +367,12 @@ fun RecommendScreen(
                                     illust = illust,
                                     gridState = gridState,
                                     favorites = favorites,
-                                    onClick = { selection.onTap(illust) { onOpenDetail(illust) } },
+                                    onClick = {
+                                        selection.onTap(illust) {
+                                            DetailBrowse.setList(items)
+                                            onOpenDetail(illust)
+                                        }
+                                    },
                                     selectionMode = selection.editing,
                                     selected = illust.id in selection.selectedIds,
                                     onLongClick = { selection.onLongPress(illust) },

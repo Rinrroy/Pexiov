@@ -53,6 +53,7 @@ import com.nexio.pixiv.data.PixShaftArtistRank
 import com.nexio.pixiv.data.R18Scope
 import com.nexio.pixiv.data.RankingMode
 import com.nexio.pixiv.data.WorkKind
+import com.nexio.pixiv.ui.DetailBrowse
 import com.nexio.pixiv.ui.FeaturedRanking
 import com.nexio.pixiv.ui.OnPageVisibility
 import com.nexio.pixiv.ui.RankingControls
@@ -282,7 +283,12 @@ internal fun RankingScreen(
 
     val bottomPadding = bottomBarContentPadding()
 
-    val listOnOpen: (Illust) -> Unit = { illust -> selection.onTap(illust) { onOpenDetail(illust) } }
+    val listOnOpen: (Illust) -> Unit = { illust ->
+        selection.onTap(illust) {
+            DetailBrowse.setList(shown)
+            onOpenDetail(illust)
+        }
+    }
     val listOnLongPress: (Illust) -> Unit = { illust -> selection.onLongPress(illust) }
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
