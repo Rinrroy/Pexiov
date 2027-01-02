@@ -270,6 +270,47 @@ class RecommendViewModelTest {
     }
 
     @Test
+    fun allScopeFallsBackToR18RankingWhenOfficialRecommendIsEmpty() {
+        val previous = com.nexio.pixiv.data.AppSettings.r18Scope
+        val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
+        com.nexio.pixiv.data.AppSettings.r18Scope = com.nexio.pixiv.data.R18Scope.ALL.id
+        com.nexio.pixiv.data.AppSettings.r18Enabled = true
+        try {
+            fun r18(id: Long, type: Int = 0) =
+                Illust(1, id, "r$id", "", id, emptyList(), 1, 1, 0, "", type = type, xRestrict = 1)
+            val queries = mutableListOf<Pair<com.nexio.pixiv.data.RankingMode, Int>>()
+            val vm = RecommendViewModel(
+                account = { 1L },
+                illustrations = { page(1) },
+                manga = { page(10) },
+                novelPage = { NovelBatch(emptyList(), null) },
+                features = { emptyList() },
+                r18Illusts = { emptyList() },
+                r18Mangas = { emptyList() },
+                r18Ranking = { mode, p, _ ->
+                    queries += mode to p
+                    if (mode == com.nexio.pixiv.data.RankingMode.DAILY_R18 && p == 1) {
+                        listOf(r18(9), r18(10), r18(12, type = 1))
+                    } else {
+                        emptyList()
+                    }
+                },
+                scope = scope,
+            )
+            vm.selectTab(0)
+            // 没有网页 Cookie、官网推荐为空时，全部口径也用 R-18 排行兜底掺入
+            assertEquals(listOf(1L, 9L, 10L, 12L), vm.items.map { it.id })
+            assertEquals(listOf(com.nexio.pixiv.data.RankingMode.DAILY_R18 to 1), queries)
+            // 漫画只拿排行里的漫画条目
+            vm.selectTab(1)
+            assertEquals(listOf(10L, 12L), vm.mangaItems.map { it.id })
+        } finally {
+            com.nexio.pixiv.data.AppSettings.r18Scope = previous
+            com.nexio.pixiv.data.AppSettings.r18Enabled = previousEnabled
+        }
+    }
+
+    @Test
     fun r18OnlyIllustFeedShowsOfficialRecommendFirstThenPagesThroughR18Ranking() {
         val previous = com.nexio.pixiv.data.AppSettings.r18Scope
         val previousEnabled = com.nexio.pixiv.data.AppSettings.r18Enabled
